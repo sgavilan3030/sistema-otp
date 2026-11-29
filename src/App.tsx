@@ -1577,11 +1577,12 @@ export default function App() {
           ? ` | Registro: ${data.registrationState || 'Verificado'}`
           : ' | Peering IP';
         const latText = latency !== undefined ? ` (${latency}ms)` : '';
-        addLog('AMI', `Carrier ${c.name} respuesta: ${isOk ? 'Reachable' : 'Sin respuesta'}${latText}${regText}`);
+        const hintText = data.diagnosticHint ? ` — ${data.diagnosticHint}` : '';
+        addLog('AMI', `Carrier ${c.name} respuesta: ${isOk ? 'Reachable' : 'Sin respuesta'}${latText}${regText}${hintText}`);
         showToast(
           isOk
             ? `Carrier [${c.name}] activo${latText}${regText}`
-            : `Carrier [${c.name}] sin respuesta en ${c.host}:${c.port}`,
+            : (data.diagnosticHint || `Carrier [${c.name}] sin respuesta SIP UDP en ${c.host}:${c.port}`),
           isOk ? 'success' : 'error'
         );
       } else {

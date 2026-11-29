@@ -4031,10 +4031,8 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
       }
       if (effectiveFromUser) {
         pjsipContent += `from_user = ${effectiveFromUser}\n`;
-        pjsipContent += `contact_user = ${effectiveFromUser}\n`;
       } else if (isRegTrunk) {
         pjsipContent += `from_user = ${cUser}\n`;
-        pjsipContent += `contact_user = ${cUser}\n`;
       }
       pjsipContent += `from_domain = ${cHost}\n`;
       pjsipContent += `direct_media = no\n`;
@@ -4050,8 +4048,8 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
         !/asignado/i.test(rawExplicitOutCid)
       );
       if (isRegTrunk) {
-        pjsipContent += `send_pai = ${carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
-        pjsipContent += `send_rpid = ${carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
+        pjsipContent += `send_pai = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
+        pjsipContent += `send_rpid = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
       } else {
         pjsipContent += `send_pai = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
         pjsipContent += `send_rpid = ${hasExplicitOutCid ? (carrier.sendrpid || 'yes') : (carrier.sendrpid === 'yes' ? 'yes' : 'no')}\n`;
@@ -4082,13 +4080,12 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
         if (isRegTrunk) pjsipContent += `outbound_auth = auth_televoxin\n`;
         pjsipContent += `from_user = ${effectiveFromUser || cUser}\n`;
         pjsipContent += `from_domain = ${cHost}\n`;
-        pjsipContent += `contact_user = ${effectiveFromUser || cUser}\n`;
         pjsipContent += `direct_media = no\n`;
         pjsipContent += `rtp_symmetric = yes\n`;
         pjsipContent += `force_rport = yes\n`;
         pjsipContent += `rewrite_contact = yes\n`;
-        pjsipContent += `send_pai = no\n`;
-        pjsipContent += `send_rpid = no\n`;
+        pjsipContent += `send_pai = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
+        pjsipContent += `send_rpid = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
         pjsipContent += `trust_id_outbound = yes\n`;
         pjsipContent += `trust_id_inbound = yes\n`;
         pjsipContent += `callerid_privacy = allowed\n`;
@@ -4111,13 +4108,12 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
         if (isRegTrunk) pjsipContent += `outbound_auth = auth_televox\n`;
         pjsipContent += `from_user = ${effectiveFromUser || cUser}\n`;
         pjsipContent += `from_domain = ${cHost}\n`;
-        pjsipContent += `contact_user = ${effectiveFromUser || cUser}\n`;
         pjsipContent += `direct_media = no\n`;
         pjsipContent += `rtp_symmetric = yes\n`;
         pjsipContent += `force_rport = yes\n`;
         pjsipContent += `rewrite_contact = yes\n`;
-        pjsipContent += `send_pai = no\n`;
-        pjsipContent += `send_rpid = no\n`;
+        pjsipContent += `send_pai = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
+        pjsipContent += `send_rpid = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
         pjsipContent += `trust_id_outbound = yes\n`;
         pjsipContent += `trust_id_inbound = yes\n`;
         pjsipContent += `callerid_privacy = allowed\n`;
@@ -4304,7 +4300,7 @@ export function generateCleanDialplanConf(
   dialplanContent += ` same => n,Set(CALLERID(name-pres)=allowed_not_screened)\n`;
   dialplanContent += ` same => n,GotoIf($["\${ARG1}" != ""]?set_explicit_carrier_cid:provider_assigned_cid)\n`;
   dialplanContent += ` same => n(set_explicit_carrier_cid),Set(CALLERID(num)=\${ARG1})\n`;
-  dialplanContent += ` same => n,ExecIf($["\${ARG2}" != ""]?Set(CALLERID(name)=\${ARG2}))\n`;
+  dialplanContent += ` same => n,Set(CALLERID(name)=\${IF($["\${ARG2}" != ""]?\${ARG2}:\${ARG1})})\n`;
   dialplanContent += ` same => n,Return()\n`;
   dialplanContent += ` same => n(provider_assigned_cid),Set(CALLERID(name)=)\n`;
   dialplanContent += ` same => n,ExecIf($["\${ARG2}" != "" & \${REGEX("^[+]?[0-9]{7,}$" \${ARG2})} = 1 & $["\${CALLERID(num)}" = "" | "\${CALLERID(num)}" = "18005550199" | "\${CALLERID(num)}" = "+18005550199" | \${LEN(\${CALLERID(num)})} < 7 | "\${CALLERID(num)}" = "\${TARGET_NUM}" | "\${CALLERID(num)}" = "\${CALL_DEST}"]]?Set(CALLERID(num)=\${ARG2}))\n`;
@@ -6273,9 +6269,21 @@ async function autoRepairAsteriskPjsipOnStartup() {
 
     if (pjsipChanged) {
       await writeAsteriskConfigFile(pjsipPath, cleanPjsip);
+      const transportChanged = existingPjsipRaw.includes('allow_reload') ||
+        (existingPjsipRaw.includes('transport-udp-5060') && !cleanPjsip.includes('transport-udp-5060'));
       if (hasLocalAsterisk) {
         const bin = getAsteriskBinary();
-        exec(`"${bin}" -rx "pjsip reload"`, () => {});
+        const regCmds = storedCarriers
+          .filter((c: any) => c && c.name && c.enabled !== false && c.status !== 'disabled' && c.authType !== 'ip_auth' && c.secret)
+          .map((c: any) => `"${bin}" -rx "pjsip send register reg_${String(c.name).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_')}"`)
+          .join('; ');
+        if (transportChanged) {
+          exec(`"${bin}" -rx "core restart gracefully" 2>/dev/null || "${bin}" -rx "pjsip reload"`, () => {
+            if (regCmds) setTimeout(() => exec(regCmds, () => {}), 2500);
+          });
+        } else {
+          exec(`"${bin}" -rx "pjsip reload" && ${regCmds || 'true'}`, () => {});
+        }
       } else {
         try {
           await sendAmiAction('127.0.0.1', AMI_PORT, AMI_USER, AMI_SECRET, ['pjsip reload']);
@@ -6398,6 +6406,7 @@ app.get('/api/asterisk/carriers/live', async (req, res) => {
     const regOutput = await executeAsteriskCommand('pjsip show registrations');
     const epOutput = await executeAsteriskCommand('pjsip show endpoints');
     const aorOutput = await executeAsteriskCommand('pjsip show aors');
+    const transportOutput = await executeAsteriskCommand('pjsip show transports');
 
     const carrierStatus: Record<string, {
       name: string;
@@ -6450,12 +6459,22 @@ app.get('/api/asterisk/carriers/live', async (req, res) => {
       }
     }
 
+    let pjsipLogErrors = '';
+    try {
+      if (fs.existsSync('/var/log/asterisk/messages')) {
+        const lines = fs.readFileSync('/var/log/asterisk/messages', 'utf8').split('\n').slice(-120);
+        pjsipLogErrors = lines.filter((l) => /res_pjsip|sorcery|pjsip\.conf|Forbidden|Unauthorized|Unavail|Reject/i.test(l)).slice(-8).join('\n');
+      }
+    } catch (_) {}
+
     res.json({
       success: true,
       carriers: carrierStatus,
       rawRegistrations: regOutput,
       rawEndpoints: epOutput,
       rawAors: aorOutput,
+      rawTransports: transportOutput,
+      pjsipLogErrors,
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -6559,6 +6578,15 @@ app.post('/api/asterisk/carriers/ping', async (req, res) => {
       });
     }
 
+    let diagnosticHint = '';
+    if (!udpSipResponded && !reachable) {
+      diagnosticHint = `No hubo respuesta SIP UDP en ${cleanHost}:${targetPort}. Verifica firewall UDP del VPS o IP/puerto del carrier.`;
+    } else if (authType === 'registration' && !registered) {
+      diagnosticHint = `El host responde SIP UDP (${udpSipStatusLine || 'OK'}), pero el registro Asterisk reg_${slug} está en estado "${registrationState || 'Sin cargar'}". Revisa usuario/clave o pulsa Sincronizar con Asterisk.`;
+    } else if (udpSipResponded) {
+      diagnosticHint = `SIP UDP respondió (${udpSipStatusLine || 'OK'}).`;
+    }
+
     res.json({
       success: true,
       carrier: slug || name,
@@ -6570,6 +6598,7 @@ app.post('/api/asterisk/carriers/ping', async (req, res) => {
       registered,
       registrationState: registrationState || (authType === 'ip_auth' ? 'IP_Auth' : 'Pendiente'),
       endpointState: endpointState || (udpSipResponded ? 'SIP UDP OK' : 'Sin respuesta SIP UDP'),
+      diagnosticHint,
       latencyMs: rttMs,
     });
   } catch (err: any) {
@@ -7516,6 +7545,17 @@ app.post('/api/asterisk/sync/extensions', async (req, res) => {
         });
         cliOutput = reloadRes.out || reloadRes.errMsg;
         reloadError = reloadRes.errMsg;
+
+        // Re-trigger outbound SIP registration immediately after PJSIP reload
+        if (!reloadError && pjsipChanged) {
+          const regReloadCmds = validCarriers
+            .filter((c: any) => c && c.name && c.enabled !== false && c.status !== 'disabled' && c.authType !== 'ip_auth' && c.secret)
+            .map((c: any) => `"${bin}" -rx "pjsip send register reg_${String(c.name).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_')}"`)
+            .join('; ');
+          if (regReloadCmds) {
+            exec(regReloadCmds, () => {});
+          }
+        }
 
         // Verify Asterisk actually loaded the synced endpoints into PJSIP memory (catches silent sorcery/pjsip.conf rejections)
         if (!reloadError && pjsipChanged && persistedExtensions.length > 0) {

@@ -178,6 +178,21 @@ else
   echo "✓ Aplicacion iniciada en producción en segundo plano (PID: $!)."
 fi
 
+echo "Esperando 3s a que el backend regenere /etc/asterisk/pjsip.conf y reiniciando transportes PJSIP..."
+sleep 3
+if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet asterisk 2>/dev/null; then
+  systemctl restart asterisk 2>/dev/null || asterisk -rx "core restart gracefully" 2>/dev/null || true
+else
+  asterisk -rx "core restart gracefully" 2>/dev/null || true
+fi
+sleep 2
+asterisk -rx "pjsip send register reg_televoxin" 2>/dev/null || true
+asterisk -rx "pjsip send register reg_televox" 2>/dev/null || true
+asterisk -rx "pjsip send register reg_ghost" 2>/dev/null || true
+echo "Estado final de registros y endpoints SIP:"
+asterisk -rx "pjsip show registrations" 2>/dev/null || true
+asterisk -rx "pjsip show endpoints" 2>/dev/null | grep -E "Endpoint:|televox|ghost|1001" | head -n 20 || true
+
 echo ""
 echo "=========================================================="
 echo "    ¡ACTUALIZACION COMPLETADA EXITOSAMENTE!"

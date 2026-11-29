@@ -80,9 +80,11 @@ export const CarriersTab: React.FC<CarriersTabProps> = ({
         const data = await res.json();
         setLiveCarrierStatus(data.carriers || {});
         setRawTerminalLog(
+          `=== ASTERISK 20 PJSIP SHOW TRANSPORTS ===\n${data.rawTransports || '(Sin transportes detectados)'}\n\n` +
           `=== ASTERISK 20 PJSIP SHOW REGISTRATIONS ===\n${data.rawRegistrations || '(Sin registros activos)'}\n\n` +
           `=== ASTERISK 20 PJSIP SHOW ENDPOINTS ===\n${data.rawEndpoints || '(Sin endpoints detectados)'}\n\n` +
-          `=== ASTERISK 20 PJSIP SHOW AORS ===\n${data.rawAors || '(Sin AoRs detectados)'}`
+          `=== ASTERISK 20 PJSIP SHOW AORS ===\n${data.rawAors || '(Sin AoRs detectados)'}` +
+          (data.pjsipLogErrors ? `\n\n=== ULTIMOS ERRORES PJSIP EN LOG ===\n${data.pjsipLogErrors}` : '')
         );
       }
     } catch (_) {}
@@ -173,7 +175,7 @@ export const CarriersTab: React.FC<CarriersTabProps> = ({
     setInboundContext('trunkinbound');
     setOutboundCallerId('');
     setSelectedCodecs(['ulaw', 'alaw']);
-    setQualifyFreq(0);
+    setQualifyFreq(60);
     setFromuser('');
     setSendrpid('yes');
     setTrustrpid('yes');
