@@ -4301,6 +4301,8 @@ export function generateCleanDialplanConf(
   dialplanContent += ` same => n,GotoIf($["\${ARG1}" != ""]?set_explicit_carrier_cid:provider_assigned_cid)\n`;
   dialplanContent += ` same => n(set_explicit_carrier_cid),Set(CALLERID(num)=\${ARG1})\n`;
   dialplanContent += ` same => n,Set(CALLERID(name)=\${IF($["\${ARG2}" != ""]?\${ARG2}:\${ARG1})})\n`;
+  dialplanContent += ` same => n,ExecIf($["\${ARG3}" != ""]?Set(PJSIP_HEADER(add,P-Asserted-Identity)=<sip:\${ARG1}@\${ARG3}>))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${ARG3}" != ""]?Set(PJSIP_HEADER(add,Remote-Party-ID)=<sip:\${ARG1}@\${ARG3}>\\;party=calling\\;privacy=off\\;screen=no))\n`;
   dialplanContent += ` same => n,Return()\n`;
   dialplanContent += ` same => n(provider_assigned_cid),Set(CALLERID(name)=)\n`;
   dialplanContent += ` same => n,ExecIf($["\${ARG2}" != "" & \${REGEX("^[+]?[0-9]{7,}$" \${ARG2})} = 1 & $["\${CALLERID(num)}" = "" | "\${CALLERID(num)}" = "18005550199" | "\${CALLERID(num)}" = "+18005550199" | \${LEN(\${CALLERID(num)})} < 7 | "\${CALLERID(num)}" = "\${TARGET_NUM}" | "\${CALLERID(num)}" = "\${CALL_DEST}"]]?Set(CALLERID(num)=\${ARG2}))\n`;
@@ -4617,16 +4619,19 @@ export function generateCleanDialplanConf(
       const primaryDialTarget = isIpAuth ? `PJSIP/${epName}/sip:\${CARRIER_DIAL_NUM}@${cHost}:${cPort}` : `PJSIP/\${CARRIER_DIAL_NUM}@${epName}`;
       const fallbackDialTarget = `PJSIP/${epName}/sip:\${CARRIER_DIAL_NUM}@${cHost}:${cPort}`;
 
+      const endpointHasPai = Boolean(cOutCid || c.sendrpid === 'yes' || isIpAuth);
+      const paiHostArg = endpointHasPai ? '' : cHost;
+
       block += ` same => n,GotoIf($["\${TOLOWER(\${ASSIGNED_CARRIER})}" != "${cSlug}" & "\${TOLOWER(\${ASSIGNED_CARRIER})}" != "${epName}" & "\${ASSIGNED_CARRIER}" != "${cId}" & "\${ASSIGNED_CARRIER}" != "${c.name}"]?skip_dedicated_${cSlug}_${tag})\n`;
       block += generateCarrierFormattingLines(c);
       block += ` same => n,Set(EFF_OUT_CID=\${IF($["\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}" != ""]?\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}:${cOutCid})})\n`;
       block += ` same => n,ExecIf($["\${EFF_OUT_CID}" != ""]?Set(CALLERID(num)=\${EFF_OUT_CID}))\n`;
       block += ` same => n,NoOp(=== [OUTBOUND DEDICADO] Marcando por Troncal Exclusiva: ${epName} (${cHost}:${cPort}) a \${CARRIER_DIAL_NUM} | CID=\${IF($["\${EFF_OUT_CID}" != ""]?\${EFF_OUT_CID}:Asignado por Proveedor)} ===)\n`;
-      block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2})))\n`;
+      block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg})))\n`;
       block += ` same => n,NoOp(=== Troncal Exclusiva ${epName} finalizo con DIALSTATUS=\${DIALSTATUS} HANGUPCAUSE=\${HANGUPCAUSE} ===)\n`;
       block += ` same => n,GotoIf($["\${DIALSTATUS}" = "ANSWER" | "\${DIALSTATUS}" = "BUSY" | "\${DIALSTATUS}" = "CANCEL" | "\${DIALSTATUS}" = "NOANSWER"]?${labelEnd})\n`;
       if (!isIpAuth) {
-        block += ` same => n,Dial(${fallbackDialTarget},25,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2})))\n`;
+        block += ` same => n,Dial(${fallbackDialTarget},25,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg})))\n`;
       }
       block += ` same => n,NoOp(=== [AISLAMIENTO ESTRICTO] Troncal exclusiva ${epName} finalizada (\${DIALSTATUS}) - NO conmuta a troncales de otros Call Centers ===)\n`;
       block += ` same => n,Goto(${labelEnd})\n`;
@@ -4663,14 +4668,17 @@ export function generateCleanDialplanConf(
         block += ` same => n,NoOp(=== [OUTBOUND POOL] Intentando llamada por Troncal Primaria: ${epName} (${cHost}:${cPort}) a \${DIAL_NUM} ===)\n`;
       }
 
+      const endpointHasPai = Boolean(cOutCid || c.sendrpid === 'yes' || isIpAuth);
+      const paiHostArg = endpointHasPai ? '' : cHost;
+
       block += generateCarrierFormattingLines(c);
       block += ` same => n,Set(EFF_OUT_CID=\${IF($["\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}" != ""]?\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}:${cOutCid})})\n`;
       block += ` same => n,ExecIf($["\${EFF_OUT_CID}" != ""]?Set(CALLERID(num)=\${EFF_OUT_CID}))\n`;
-      block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2})))\n`;
+      block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg})))\n`;
       block += ` same => n,NoOp(=== Troncal ${epName} finalizo con DIALSTATUS=\${DIALSTATUS} HANGUPCAUSE=\${HANGUPCAUSE} ===)\n`;
       block += ` same => n,GotoIf($["\${DIALSTATUS}" = "ANSWER" | "\${DIALSTATUS}" = "BUSY" | "\${DIALSTATUS}" = "CANCEL" | "\${DIALSTATUS}" = "NOANSWER"]?${labelEnd})\n`;
       if (!isIpAuth) {
-        block += ` same => n,Dial(${fallbackDialTarget},25,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2})))\n`;
+        block += ` same => n,Dial(${fallbackDialTarget},25,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg})))\n`;
         block += ` same => n,GotoIf($["\${DIALSTATUS}" = "ANSWER" | "\${DIALSTATUS}" = "BUSY" | "\${DIALSTATUS}" = "CANCEL" | "\${DIALSTATUS}" = "NOANSWER"]?${labelEnd})\n`;
       }
     });

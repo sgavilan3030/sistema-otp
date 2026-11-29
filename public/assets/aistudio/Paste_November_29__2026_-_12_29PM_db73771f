@@ -1,0 +1,753 @@
+Connected to Asterisk GIT-20-352e66b114 currently running on vmi3461829 (pid = 3303)
+<--- Received SIP request (788 bytes) from UDP:82.165.60.194:63279 --->
+INVITE sip:+442038076919@169.58.66.206:5060 SIP/2.0
+Via: SIP/2.0/UDP 82.165.60.194:63279;branch=z9hG4bK-92b1c3b5c2974c848a0d3426ee8c0c57;rport
+Max-Forwards: 70
+From: <sip:22235@82.165.60.194:63279>;tag=4e9b083b3830
+To: <sip:+442038076919@169.58.66.206:5060>
+Call-ID: d019168b004a415799fa0116c4a3cc43@82.165.60.194
+CSeq: 1188879 INVITE
+Contact: <sip:22235@82.165.60.194:63279>
+User-Agent: VOIP
+Allow: INVITE, ACK, CANCEL, OPTIONS, BYE, REGISTER, NOTIFY, INFO
+Supported: path, outbound, timer
+Content-Type: application/sdp
+Content-Length: 232
+
+v=0
+o=22235 1795969753 1795969753 IN IP4 82.165.60.194
+s=-
+c=IN IP4 82.165.60.194
+t=0 0
+m=audio 19086 RTP/AVP 0 8 101
+a=rtpmap:0 PCMU/8000
+a=rtpmap:8 PCMA/8000
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-16
+a=sendrecv
+
+<--- Transmitting SIP response (568 bytes) to UDP:82.165.60.194:63279 --->
+SIP/2.0 401 Unauthorized
+Via: SIP/2.0/UDP 82.165.60.194:63279;rport=63279;received=82.165.60.194;branch=z9hG4bK-92b1c3b5c2974c848a0d3426ee8c0c57
+Call-ID: d019168b004a415799fa0116c4a3cc43@82.165.60.194
+From: <sip:22235@82.165.60.194>;tag=4e9b083b3830
+To: <sip:+442038076919@169.58.66.206>;tag=z9hG4bK-92b1c3b5c2974c848a0d3426ee8c0c57
+CSeq: 1188879 INVITE
+WWW-Authenticate: Digest realm="asterisk",nonce="1795969753/664c614ef5c69b8071d1c6c5c93c8aef",opaque="6edfb12b6f7876fd",algorithm=MD5,qop="auth"
+Server: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+<--- Received SIP request (1080 bytes) from UDP:82.165.60.194:63279 --->
+INVITE sip:+442038076919@169.58.66.206:5060 SIP/2.0
+Via: SIP/2.0/UDP 82.165.60.194:63279;branch=z9hG4bK-3f8ffe6c30064e0eac99b88e95303a9d;rport
+Max-Forwards: 70
+From: <sip:22235@82.165.60.194:63279>;tag=4e9b083b3830
+To: <sip:+442038076919@169.58.66.206:5060>
+Call-ID: d019168b004a415799fa0116c4a3cc43@82.165.60.194
+CSeq: 1188915 INVITE
+Contact: <sip:22235@82.165.60.194:63279>
+User-Agent: VOIP
+Allow: INVITE, ACK, CANCEL, OPTIONS, BYE, REGISTER, NOTIFY, INFO
+Supported: path, outbound, timer
+Authorization: Digest username="22235", realm="asterisk", nonce="1795969753/664c614ef5c69b8071d1c6c5c93c8aef", uri="sip:+442038076919@169.58.66.206:5060", response="3eb6d3dd291cf2ff5bc053a6fcc18738", algorithm=md5, qop=auth, nc=00000001, cnonce="876a77a9a4964652", opaque="6edfb12b6f7876fd"
+Content-Type: application/sdp
+Content-Length: 232
+
+v=0
+o=22235 1795969753 1795969753 IN IP4 82.165.60.194
+s=-
+c=IN IP4 82.165.60.194
+t=0 0
+m=audio 19086 RTP/AVP 0 8 101
+a=rtpmap:0 PCMU/8000
+a=rtpmap:8 PCMA/8000
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-16
+a=sendrecv
+
+<--- Transmitting SIP response (568 bytes) to UDP:82.165.60.194:63279 --->
+SIP/2.0 401 Unauthorized
+Via: SIP/2.0/UDP 82.165.60.194:63279;rport=63279;received=82.165.60.194;branch=z9hG4bK-3f8ffe6c30064e0eac99b88e95303a9d
+Call-ID: d019168b004a415799fa0116c4a3cc43@82.165.60.194
+From: <sip:22235@82.165.60.194>;tag=4e9b083b3830
+To: <sip:+442038076919@169.58.66.206>;tag=z9hG4bK-3f8ffe6c30064e0eac99b88e95303a9d
+CSeq: 1188915 INVITE
+WWW-Authenticate: Digest realm="asterisk",nonce="1795969753/664c614ef5c69b8071d1c6c5c93c8aef",opaque="56365cce194a33b2",algorithm=MD5,qop="auth"
+Server: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+<--- Received SIP request (1080 bytes) from UDP:82.165.60.194:63279 --->
+INVITE sip:+442038076919@169.58.66.206:5060 SIP/2.0
+Via: SIP/2.0/UDP 82.165.60.194:63279;branch=z9hG4bK-181e37bb0c8b468599e28239a86a06b6;rport
+Max-Forwards: 70
+From: <sip:22235@82.165.60.194:63279>;tag=4e9b083b3830
+To: <sip:+442038076919@169.58.66.206:5060>
+Call-ID: d019168b004a415799fa0116c4a3cc43@82.165.60.194
+CSeq: 1188941 INVITE
+Contact: <sip:22235@82.165.60.194:63279>
+User-Agent: VOIP
+Allow: INVITE, ACK, CANCEL, OPTIONS, BYE, REGISTER, NOTIFY, INFO
+Supported: path, outbound, timer
+Authorization: Digest username="22235", realm="asterisk", nonce="1795969753/664c614ef5c69b8071d1c6c5c93c8aef", uri="sip:+442038076919@169.58.66.206:5060", response="16d473a0c1db97567b755113a4616bb7", algorithm=md5, qop=auth, nc=00000002, cnonce="876a77a9a4964652", opaque="56365cce194a33b2"
+Content-Type: application/sdp
+Content-Length: 232
+
+v=0
+o=22235 1795969753 1795969753 IN IP4 82.165.60.194
+s=-
+c=IN IP4 82.165.60.194
+t=0 0
+m=audio 19086 RTP/AVP 0 8 101
+a=rtpmap:0 PCMU/8000
+a=rtpmap:8 PCMA/8000
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-16
+a=sendrecv
+
+<--- Transmitting SIP response (568 bytes) to UDP:82.165.60.194:63279 --->
+SIP/2.0 401 Unauthorized
+Via: SIP/2.0/UDP 82.165.60.194:63279;rport=63279;received=82.165.60.194;branch=z9hG4bK-181e37bb0c8b468599e28239a86a06b6
+Call-ID: d019168b004a415799fa0116c4a3cc43@82.165.60.194
+From: <sip:22235@82.165.60.194>;tag=4e9b083b3830
+To: <sip:+442038076919@169.58.66.206>;tag=z9hG4bK-181e37bb0c8b468599e28239a86a06b6
+CSeq: 1188941 INVITE
+WWW-Authenticate: Digest realm="asterisk",nonce="1795969753/664c614ef5c69b8071d1c6c5c93c8aef",opaque="38c0cb906fe9b10d",algorithm=MD5,qop="auth"
+Server: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+[2026-11-29 12:29:16.713] WARNING[341737]: db.c:540 ast_db_del2: AstDB key /ivr_vars/16104803845_cancelled does not exist
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+<--- Transmitting SIP request (449 bytes) to UDP:190.210.14.88:5060 --->
+OPTIONS sip:190.210.14.88:5060 SIP/2.0
+Via: SIP/2.0/UDP 169.58.66.206:5060;rport;branch=z9hG4bKPja2934fcb-3b6b-421d-b48b-a66a9d3b1bd8
+From: <sip:carrier_nacional@190.210.14.88>;tag=1e5e8bde-1b82-434e-85e5-a959606be65e
+To: <sip:190.210.14.88>
+Contact: <sip:carrier_nacional@169.58.66.206:5060>
+Call-ID: a3f58c19-aed0-4b2a-b6db-f0e4e7f73b8e
+CSeq: 4992 OPTIONS
+Max-Forwards: 70
+User-Agent: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+  == Manager 'sammy' logged on from 127.0.0.1
+    -- Called 16104803845@from-internal/n
+  == Manager 'sammy' logged off from 127.0.0.1
+    -- Executing [16104803845@from-internal:1] NoOp("Local/16104803845@from-internal-0000005b;2", "Llamada Saliente 11 digitos a 16104803845") in new stack
+    -- Executing [16104803845@from-internal:2] Set("Local/16104803845@from-internal-0000005b;2", "CALLING_USER=1001") in new stack
+[2026-11-29 12:29:17.519] WARNING[341812][C-000000bd]: func_channel.c:611 func_channel_read: Unknown or unavailable item requested: 'endpoint'
+    -- Executing [16104803845@from-internal:3] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(CALLING_USER=)") in new stack
+    -- Executing [16104803845@from-internal:4] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(__CALLING_AGENT=1001)") in new stack
+    -- Executing [16104803845@from-internal:5] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(__IVR_AGENT_EXTEN=1001)") in new stack
+    -- Executing [16104803845@from-internal:6] Set("Local/16104803845@from-internal-0000005b;2", "__CALL_DEST=16104803845") in new stack
+    -- Executing [16104803845@from-internal:7] Set("Local/16104803845@from-internal-0000005b;2", "CLIENT_BAL=10") in new stack
+    -- Executing [16104803845@from-internal:8] Set("Local/16104803845@from-internal-0000005b;2", "CLIENT_CUT=1") in new stack
+    -- Executing [16104803845@from-internal:9] GotoIf("Local/16104803845@from-internal-0000005b;2", "0?allow_11d") in new stack
+    -- Executing [16104803845@from-internal:10] GotoIf("Local/16104803845@from-internal-0000005b;2", "1?allow_11d") in new stack
+    -- Goto (from-internal,16104803845,15)
+    -- Executing [16104803845@from-internal:15] Set("Local/16104803845@from-internal-0000005b;2", "DB(last_agent_call/16104803845)=1001") in new stack
+    -- Executing [16104803845@from-internal:16] Set("Local/16104803845@from-internal-0000005b;2", "DB(last_agent_call/1001)=1001") in new stack
+    -- Executing [16104803845@from-internal:17] Set("Local/16104803845@from-internal-0000005b;2", "TARGET_DEST=16104803845") in new stack
+    -- Executing [16104803845@from-internal:18] Set("Local/16104803845@from-internal-0000005b;2", "__TARGET_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:19] Set("Local/16104803845@from-internal-0000005b;2", "__TARGET_DEST=16104803845") in new stack
+    -- Executing [16104803845@from-internal:20] Set("Local/16104803845@from-internal-0000005b;2", "__CALL_DEST=16104803845") in new stack
+    -- Executing [16104803845@from-internal:21] Set("Local/16104803845@from-internal-0000005b;2", "__CUSTOMER_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:22] Set("Local/16104803845@from-internal-0000005b;2", "CALLERID(pres)=allowed_not_screened") in new stack
+    -- Executing [16104803845@from-internal:23] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(REC_OUT_11D=/var/spool/asterisk/monitor/20261129-122917_OUT_1001_to_16104803845_1795969757.372.wav)") in new stack
+    -- Executing [16104803845@from-internal:24] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?NoOp(=== [MIXMONITOR OUT] Grabando llamada saliente de 1001:  ===)") in new stack
+    -- Executing [16104803845@from-internal:25] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?MixMonitor(,b)") in new stack
+    -- Executing [16104803845@from-internal:26] Set("Local/16104803845@from-internal-0000005b;2", "DIAL_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:27] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(DIAL_NUM=104803845)") in new stack
+    -- Executing [16104803845@from-internal:28] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(DIAL_NUM=04803845)") in new stack
+    -- Executing [16104803845@from-internal:29] Set("Local/16104803845@from-internal-0000005b;2", "CALLING_USER_CHAN=1001") in new stack
+[2026-11-29 12:29:17.520] WARNING[341812][C-000000bd]: func_channel.c:611 func_channel_read: Unknown or unavailable item requested: 'endpoint'
+    -- Executing [16104803845@from-internal:30] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(CALLING_USER_CHAN=)") in new stack
+    -- Executing [16104803845@from-internal:31] Set("Local/16104803845@from-internal-0000005b;2", "ASSIGNED_CARRIER=") in new stack
+    -- Executing [16104803845@from-internal:32] ExecIf("Local/16104803845@from-internal-0000005b;2", "1?Set(ASSIGNED_CARRIER=)") in new stack
+    -- Executing [16104803845@from-internal:33] ExecIf("Local/16104803845@from-internal-0000005b;2", "1?Set(ASSIGNED_CARRIER=)") in new stack
+    -- Executing [16104803845@from-internal:34] ExecIf("Local/16104803845@from-internal-0000005b;2", "1?Set(ASSIGNED_CARRIER=televoxin)") in new stack
+    -- Executing [16104803845@from-internal:35] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(ASSIGNED_CARRIER=televoxin)") in new stack
+    -- Executing [16104803845@from-internal:36] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(ASSIGNED_CARRIER=televoxin)") in new stack
+    -- Executing [16104803845@from-internal:37] ExecIf("Local/16104803845@from-internal-0000005b;2", "1?Set(__TENANT_ID=tenant-alpha)") in new stack
+    -- Executing [16104803845@from-internal:38] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(ASSIGNED_CARRIER=televoxin)") in new stack
+    -- Executing [16104803845@from-internal:39] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(__TENANT_ID=tenant-bpo)") in new stack
+    -- Executing [16104803845@from-internal:40] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(ASSIGNED_CARRIER=twilio_trunk)") in new stack
+    -- Executing [16104803845@from-internal:41] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(__TENANT_ID=tenant-vip)") in new stack
+    -- Executing [16104803845@from-internal:42] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(ASSIGNED_CARRIER=carrier_nacional)") in new stack
+    -- Executing [16104803845@from-internal:43] GotoIf("Local/16104803845@from-internal-0000005b;2", "0?skip_tenant_bal_11d") in new stack
+    -- Executing [16104803845@from-internal:44] Set("Local/16104803845@from-internal-0000005b;2", "TENANT_BAL=66.7") in new stack
+    -- Executing [16104803845@from-internal:45] Set("Local/16104803845@from-internal-0000005b;2", "TENANT_CUT=1") in new stack
+    -- Executing [16104803845@from-internal:46] GotoIf("Local/16104803845@from-internal-0000005b;2", "0?skip_tenant_bal_11d") in new stack
+    -- Executing [16104803845@from-internal:47] GotoIf("Local/16104803845@from-internal-0000005b;2", "1?skip_tenant_bal_11d") in new stack
+    -- Goto (from-internal,16104803845,52)
+    -- Executing [16104803845@from-internal:52] NoOp("Local/16104803845@from-internal-0000005b;2", "") in new stack
+    -- Executing [16104803845@from-internal:53] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?System(curl -s -H "X-Internal-Webhook-Key: d3a30cf1becc958fc741558f2603bbfd4c797a7f6677d0d7" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=16104803845&status=talking&agent=1001&tenant=tenant-alpha&channel=Local%2F16104803845%40from-internal-0000005b%3B2" &)") in new stack
+    -- Executing [16104803845@from-internal:54] GotoIf("Local/16104803845@from-internal-0000005b;2", "0?standard_carriers_11d") in new stack
+    -- Executing [16104803845@from-internal:55] NoOp("Local/16104803845@from-internal-0000005b;2", "=== [CARRIER DEDICADO] Intentando troncal exclusiva asignada: televoxin para destino 16104803845 ===") in new stack
+    -- Executing [16104803845@from-internal:56] GotoIf("Local/16104803845@from-internal-0000005b;2", "0?skip_dedicated_televoxin_11d") in new stack
+    -- Executing [16104803845@from-internal:57] Set("Local/16104803845@from-internal-0000005b;2", "CARRIER_DIAL_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:58] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(CARRIER_DIAL_NUM=116104803845)") in new stack
+    -- Executing [16104803845@from-internal:59] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(CARRIER_DIAL_NUM=116104803845)") in new stack
+    -- Executing [16104803845@from-internal:60] Set("Local/16104803845@from-internal-0000005b;2", "EFF_OUT_CID=") in new stack
+    -- Executing [16104803845@from-internal:61] ExecIf("Local/16104803845@from-internal-0000005b;2", "0?Set(CALLERID(num)=)") in new stack
+    -- Executing [16104803845@from-internal:62] NoOp("Local/16104803845@from-internal-0000005b;2", "=== [OUTBOUND DEDICADO] Marcando por Troncal Exclusiva: televoxin (209.145.55.43:5060) a 16104803845 | CID=Asignado por Proveedor ===") in new stack
+    -- Executing [16104803845@from-internal:63] Dial("Local/16104803845@from-internal-0000005b;2", "PJSIP/16104803845@televoxin,40,TIb(sub-pjsip-outbound^s^1(^))") in new stack
+    -- PJSIP/televoxin-000000bd Internal Gosub(sub-pjsip-outbound,s,1(,)) start
+    -- Executing [s@sub-pjsip-outbound:1] NoOp("PJSIP/televoxin-000000bd", "=== [OUTBOUND PRE-DIAL] Canal: PJSIP/televoxin-000000bd | CID Carrier= | TrunkUser= ===") in new stack
+    -- Executing [s@sub-pjsip-outbound:2] Set("PJSIP/televoxin-000000bd", "CALLERID(pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:3] Set("PJSIP/televoxin-000000bd", "CALLERID(num-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:4] Set("PJSIP/televoxin-000000bd", "CALLERID(name-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:5] GotoIf("PJSIP/televoxin-000000bd", "0?set_explicit_carrier_cid:provider_assigned_cid") in new stack
+    -- Goto (sub-pjsip-outbound,s,9)
+    -- Executing [s@sub-pjsip-outbound:9] Set("PJSIP/televoxin-000000bd", "CALLERID(name)=") in new stack
+    -- Executing [s@sub-pjsip-outbound:10] ExecIf("PJSIP/televoxin-000000bd", "0?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:11] ExecIf("PJSIP/televoxin-000000bd", "1?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:12] NoOp("PJSIP/televoxin-000000bd", "=== [OUTBOUND CARRIER] CallerID asignado directamente por el proveedor SIP (num=) ===") in new stack
+    -- Executing [s@sub-pjsip-outbound:13] Return("PJSIP/televoxin-000000bd", "") in new stack
+  == Spawn extension (trunkinbound, 16104803845, 1) exited non-zero on 'PJSIP/televoxin-000000bd'
+    -- PJSIP/televoxin-000000bd Internal Gosub(sub-pjsip-outbound,s,1(,)) complete GOSUB_RETVAL=
+<--- Transmitting SIP request (923 bytes) to UDP:209.145.55.43:5060 --->
+INVITE sip:16104803845@209.145.55.43:5060 SIP/2.0
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport;branch=z9hG4bKPjad244529-6a9d-469b-a7cb-d8c871ba4737
+From: <sip:Juanxp12@209.145.55.43>;tag=dadbbe22-b0cf-48d1-8d5e-4542a8f82c52
+To: <sip:16104803845@209.145.55.43>
+Contact: <sip:Juanxp12@169.58.66.206:47923>
+Call-ID: 70991fae-94d1-44e5-8262-0082db95e0bd
+CSeq: 17326 INVITE
+Allow: OPTIONS, REGISTER, SUBSCRIBE, NOTIFY, PUBLISH, INVITE, ACK, BYE, CANCEL, UPDATE, PRACK, INFO, MESSAGE, REFER
+Supported: 100rel, replaces, norefersub, histinfo
+Max-Forwards: 70
+User-Agent: Asterisk PBX GIT-20-352e66b114
+Content-Type: application/sdp
+Content-Length:   263
+
+v=0
+o=- 1681620635 1681620635 IN IP4 169.58.66.206
+s=Asterisk
+c=IN IP4 169.58.66.206
+t=0 0
+m=audio 19534 RTP/AVP 0 8 101
+a=rtpmap:0 PCMU/8000
+a=rtpmap:8 PCMA/8000
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-16
+a=ptime:20
+a=maxptime:140
+a=sendrecv
+
+    -- Called PJSIP/16104803845@televoxin
+    -- Connected line update to Local/16104803845@from-internal-0000005b;2 prevented.
+<--- Received SIP response (580 bytes) from UDP:209.145.55.43:5060 --->
+SIP/2.0 401 Unauthorized
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport=47923;received=169.58.66.206;branch=z9hG4bKPjad244529-6a9d-469b-a7cb-d8c871ba4737
+Call-ID: 70991fae-94d1-44e5-8262-0082db95e0bd
+From: <sip:Juanxp12@209.145.55.43>;tag=dadbbe22-b0cf-48d1-8d5e-4542a8f82c52
+To: <sip:16104803845@209.145.55.43>;tag=z9hG4bKPjad244529-6a9d-469b-a7cb-d8c871ba4737
+CSeq: 17326 INVITE
+WWW-Authenticate: Digest realm="asterisk",nonce="1795969757/b31f642d93b757bd9bb5b007c8e8d5d4",opaque="7fa4460d7e87b631",algorithm=MD5,qop="auth"
+Server: Asterisk PBX 20.9.2
+Content-Length:  0
+
+
+<--- Transmitting SIP request (457 bytes) to UDP:209.145.55.43:5060 --->
+ACK sip:16104803845@209.145.55.43:5060 SIP/2.0
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport;branch=z9hG4bKPjad244529-6a9d-469b-a7cb-d8c871ba4737
+From: <sip:Juanxp12@209.145.55.43>;tag=dadbbe22-b0cf-48d1-8d5e-4542a8f82c52
+To: <sip:16104803845@209.145.55.43>;tag=z9hG4bKPjad244529-6a9d-469b-a7cb-d8c871ba4737
+Call-ID: 70991fae-94d1-44e5-8262-0082db95e0bd
+CSeq: 17326 ACK
+Max-Forwards: 70
+User-Agent: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+<--- Transmitting SIP request (1232 bytes) to UDP:209.145.55.43:5060 --->
+INVITE sip:16104803845@209.145.55.43:5060 SIP/2.0
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport;branch=z9hG4bKPj40a0330f-4b8e-435b-9ddb-4d5758800339
+From: <sip:Juanxp12@209.145.55.43>;tag=dadbbe22-b0cf-48d1-8d5e-4542a8f82c52
+To: <sip:16104803845@209.145.55.43>
+Contact: <sip:Juanxp12@169.58.66.206:47923>
+Call-ID: 70991fae-94d1-44e5-8262-0082db95e0bd
+CSeq: 17327 INVITE
+Allow: OPTIONS, REGISTER, SUBSCRIBE, NOTIFY, PUBLISH, INVITE, ACK, BYE, CANCEL, UPDATE, PRACK, INFO, MESSAGE, REFER
+Supported: 100rel, replaces, norefersub, histinfo
+Max-Forwards: 70
+User-Agent: Asterisk PBX GIT-20-352e66b114
+Authorization: Digest username="Juanxp12", realm="asterisk", nonce="1795969757/b31f642d93b757bd9bb5b007c8e8d5d4", uri="sip:16104803845@209.145.55.43:5060", response="b4aa3d734dda1da6d6179d0453f51646", algorithm=MD5, cnonce="1c7bc8c7ffb8443fb079dd87543517b7", opaque="7fa4460d7e87b631", qop=auth, nc=00000001
+Content-Type: application/sdp
+Content-Length:   263
+
+v=0
+o=- 1681620635 1681620635 IN IP4 169.58.66.206
+s=Asterisk
+c=IN IP4 169.58.66.206
+t=0 0
+m=audio 19534 RTP/AVP 0 8 101
+a=rtpmap:0 PCMU/8000
+a=rtpmap:8 PCMA/8000
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-16
+a=ptime:20
+a=maxptime:140
+a=sendrecv
+
+<--- Received SIP response (378 bytes) from UDP:209.145.55.43:5060 --->
+SIP/2.0 100 Trying
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport=47923;received=169.58.66.206;branch=z9hG4bKPj40a0330f-4b8e-435b-9ddb-4d5758800339
+Call-ID: 70991fae-94d1-44e5-8262-0082db95e0bd
+From: <sip:Juanxp12@209.145.55.43>;tag=dadbbe22-b0cf-48d1-8d5e-4542a8f82c52
+To: <sip:16104803845@209.145.55.43>
+CSeq: 17327 INVITE
+Server: Asterisk PBX 20.9.2
+Content-Length:  0
+
+
+<--- Received SIP request (800 bytes) from UDP:141.255.160.226:24633 --->
+INVITE sip:00033756758573@169.58.66.206:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 112.174.98.109:5060;branch=z9hG4bK-524287-1---78znqz2zoqxb4jl7
+Max-Forwards: 70
+Contact: <sip:2242@112.174.98.109:5060;transport=UDP>
+To: <sip:00033756758573@169.58.66.206;transport=UDP>
+From: <sip:2242@169.58.66.206;transport=UDP>;tag=l93iuio0
+Call-ID: lNNl7b2J6NzCBBHUnejRIx..
+CSeq: 1 INVITE
+Content-Type: application/sdp
+User-Agent: Z 3.14.38765 rv2.8.3
+Allow-Events: presence, kpml, talk
+Content-Length: 290
+
+v=0
+o=Z 0 0 IN IP4 112.174.98.109
+s=Z
+c=IN IP4 112.174.98.109
+t=0 0
+m=audio 8000 RTP/AVP 18 3 110 8 0 97 101
+a=rtpmap:18 G729/8000
+a=fmtp:18 annexb=no
+a=rtpmap:110 speex/8000
+a=rtpmap:97 iLBC/8000
+a=fmtp:97 mode=30
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-16
+a=sendrecv
+
+<--- Transmitting SIP response (528 bytes) to UDP:141.255.160.226:24633 --->
+SIP/2.0 401 Unauthorized
+Via: SIP/2.0/UDP 112.174.98.109:5060;rport=24633;received=141.255.160.226;branch=z9hG4bK-524287-1---78znqz2zoqxb4jl7
+Call-ID: lNNl7b2J6NzCBBHUnejRIx..
+From: <sip:2242@169.58.66.206>;tag=l93iuio0
+To: <sip:00033756758573@169.58.66.206>;tag=z9hG4bK-524287-1---78znqz2zoqxb4jl7
+CSeq: 1 INVITE
+WWW-Authenticate: Digest realm="asterisk",nonce="1795969760/277aa2b3658a57f84aa7aa3f694908f8",opaque="013876005d698e26",algorithm=MD5,qop="auth"
+Server: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+<--- Transmitting SIP request (449 bytes) to UDP:190.210.14.88:5060 --->
+OPTIONS sip:190.210.14.88:5060 SIP/2.0
+Via: SIP/2.0/UDP 169.58.66.206:5060;rport;branch=z9hG4bKPja2934fcb-3b6b-421d-b48b-a66a9d3b1bd8
+From: <sip:carrier_nacional@190.210.14.88>;tag=1e5e8bde-1b82-434e-85e5-a959606be65e
+To: <sip:190.210.14.88>
+Contact: <sip:carrier_nacional@169.58.66.206:5060>
+Call-ID: a3f58c19-aed0-4b2a-b6db-f0e4e7f73b8e
+CSeq: 4992 OPTIONS
+Max-Forwards: 70
+User-Agent: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+<--- Received SIP request (787 bytes) from UDP:85.215.50.188:65130 --->
+INVITE sip:0018027728102@169.58.66.206:5060 SIP/2.0
+Via: SIP/2.0/UDP 85.215.50.188:65130;branch=z9hG4bK-46a56baedec94ad8bf2c7a1085df7908;rport
+Max-Forwards: 70
+From: <sip:33345@85.215.50.188:65130>;tag=4e999c1c8403
+To: <sip:0018027728102@169.58.66.206:5060>
+Call-ID: c7cd2da24fd6479d89b175e67fa49692@85.215.50.188
+CSeq: 966712 INVITE
+Contact: <sip:33345@85.215.50.188:65130>
+User-Agent: VOIP
+Allow: INVITE, ACK, CANCEL, OPTIONS, BYE, REGISTER, NOTIFY, INFO
+Supported: path, outbound, timer
+Content-Type: application/sdp
+Content-Length: 232
+
+v=0
+o=33345 1795969762 1795969762 IN IP4 85.215.50.188
+s=-
+c=IN IP4 85.215.50.188
+t=0 0
+m=audio 13842 RTP/AVP 0 8 101
+a=rtpmap:0 PCMU/8000
+a=rtpmap:8 PCMA/8000
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-16
+a=sendrecv
+
+<--- Transmitting SIP response (567 bytes) to UDP:85.215.50.188:65130 --->
+SIP/2.0 401 Unauthorized
+Via: SIP/2.0/UDP 85.215.50.188:65130;rport=65130;received=85.215.50.188;branch=z9hG4bK-46a56baedec94ad8bf2c7a1085df7908
+Call-ID: c7cd2da24fd6479d89b175e67fa49692@85.215.50.188
+From: <sip:33345@85.215.50.188>;tag=4e999c1c8403
+To: <sip:0018027728102@169.58.66.206>;tag=z9hG4bK-46a56baedec94ad8bf2c7a1085df7908
+CSeq: 966712 INVITE
+WWW-Authenticate: Digest realm="asterisk",nonce="1795969763/ad71015a4449c0d068a4ec589b6b6224",opaque="134ff27055aa68ae",algorithm=MD5,qop="auth"
+Server: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+<--- Transmitting SIP request (449 bytes) to UDP:190.210.14.88:5060 --->
+OPTIONS sip:190.210.14.88:5060 SIP/2.0
+Via: SIP/2.0/UDP 169.58.66.206:5060;rport;branch=z9hG4bKPja2934fcb-3b6b-421d-b48b-a66a9d3b1bd8
+From: <sip:carrier_nacional@190.210.14.88>;tag=1e5e8bde-1b82-434e-85e5-a959606be65e
+To: <sip:190.210.14.88>
+Contact: <sip:carrier_nacional@169.58.66.206:5060>
+Call-ID: a3f58c19-aed0-4b2a-b6db-f0e4e7f73b8e
+CSeq: 4992 OPTIONS
+Max-Forwards: 70
+User-Agent: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+<--- Received SIP request (789 bytes) from UDP:85.215.50.188:65076 --->
+INVITE sip:00018027728102@169.58.66.206:5060 SIP/2.0
+Via: SIP/2.0/UDP 85.215.50.188:65076;branch=z9hG4bK-13a8e4a9f5a8476689e03c6be7ec6d42;rport
+Max-Forwards: 70
+From: <sip:44457@85.215.50.188:65076>;tag=e93c57935b5b
+To: <sip:00018027728102@169.58.66.206:5060>
+Call-ID: cbe78153ad5c4213ae1cb435fd614ebe@85.215.50.188
+CSeq: 996741 INVITE
+Contact: <sip:44457@85.215.50.188:65076>
+User-Agent: VOIP
+Allow: INVITE, ACK, CANCEL, OPTIONS, BYE, REGISTER, NOTIFY, INFO
+Supported: path, outbound, timer
+Content-Type: application/sdp
+Content-Length: 232
+
+v=0
+o=44457 1795969765 1795969765 IN IP4 85.215.50.188
+s=-
+c=IN IP4 85.215.50.188
+t=0 0
+m=audio 15280 RTP/AVP 0 8 101
+a=rtpmap:0 PCMU/8000
+a=rtpmap:8 PCMA/8000
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-16
+a=sendrecv
+
+<--- Transmitting SIP response (568 bytes) to UDP:85.215.50.188:65076 --->
+SIP/2.0 401 Unauthorized
+Via: SIP/2.0/UDP 85.215.50.188:65076;rport=65076;received=85.215.50.188;branch=z9hG4bK-13a8e4a9f5a8476689e03c6be7ec6d42
+Call-ID: cbe78153ad5c4213ae1cb435fd614ebe@85.215.50.188
+From: <sip:44457@85.215.50.188>;tag=e93c57935b5b
+To: <sip:00018027728102@169.58.66.206>;tag=z9hG4bK-13a8e4a9f5a8476689e03c6be7ec6d42
+CSeq: 996741 INVITE
+WWW-Authenticate: Digest realm="asterisk",nonce="1795969765/1b07e082f3b3e499a3f1faf17920f262",opaque="73c9ff8432d44241",algorithm=MD5,qop="auth"
+Server: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+<--- Received SIP request (802 bytes) from UDP:141.255.160.226:13918 --->
+INVITE sip:0033756758573@169.58.66.206:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 196.185.195.122:5060;branch=z9hG4bK-524287-1---7kwpv06iuwqz7gqn
+Max-Forwards: 70
+Contact: <sip:2243@196.185.195.122:5060;transport=UDP>
+To: <sip:0033756758573@169.58.66.206;transport=UDP>
+From: <sip:2243@169.58.66.206;transport=UDP>;tag=3jkp1bbl
+Call-ID: JRxnqtzef19oyWX2gLLTif..
+CSeq: 1 INVITE
+Content-Type: application/sdp
+User-Agent: Z 3.14.38765 rv2.8.3
+Allow-Events: presence, kpml, talk
+Content-Length: 292
+
+v=0
+o=Z 0 0 IN IP4 196.185.195.122
+s=Z
+c=IN IP4 196.185.195.122
+t=0 0
+m=audio 8000 RTP/AVP 18 3 110 8 0 97 101
+a=rtpmap:18 G729/8000
+a=fmtp:18 annexb=no
+a=rtpmap:110 speex/8000
+a=rtpmap:97 iLBC/8000
+a=fmtp:97 mode=30
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-16
+a=sendrecv
+
+<--- Transmitting SIP response (528 bytes) to UDP:141.255.160.226:13918 --->
+SIP/2.0 401 Unauthorized
+Via: SIP/2.0/UDP 196.185.195.122:5060;rport=13918;received=141.255.160.226;branch=z9hG4bK-524287-1---7kwpv06iuwqz7gqn
+Call-ID: JRxnqtzef19oyWX2gLLTif..
+From: <sip:2243@169.58.66.206>;tag=3jkp1bbl
+To: <sip:0033756758573@169.58.66.206>;tag=z9hG4bK-524287-1---7kwpv06iuwqz7gqn
+CSeq: 1 INVITE
+WWW-Authenticate: Digest realm="asterisk",nonce="1795969767/7fda2e88e48d61d66009f593f37ea13a",opaque="350977790005c6a7",algorithm=MD5,qop="auth"
+Server: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+<--- Transmitting SIP request (449 bytes) to UDP:190.210.14.88:5060 --->
+OPTIONS sip:190.210.14.88:5060 SIP/2.0
+Via: SIP/2.0/UDP 169.58.66.206:5060;rport;branch=z9hG4bKPja2934fcb-3b6b-421d-b48b-a66a9d3b1bd8
+From: <sip:carrier_nacional@190.210.14.88>;tag=1e5e8bde-1b82-434e-85e5-a959606be65e
+To: <sip:190.210.14.88>
+Contact: <sip:carrier_nacional@169.58.66.206:5060>
+Call-ID: a3f58c19-aed0-4b2a-b6db-f0e4e7f73b8e
+CSeq: 4992 OPTIONS
+Max-Forwards: 70
+User-Agent: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+  == Manager 'sammy' logged on from 127.0.0.1
+  == Manager 'sammy' logged on from 127.0.0.1
+  == Manager 'sammy' logged on from 127.0.0.1
+    -- Manager 'sammy' from 127.0.0.1, hanging up channel: Local/16104803845@from-internal-0000005b;2
+    -- Manager 'sammy' from 127.0.0.1, hanging up channel: Local/16104803845@from-internal-0000005b;1
+  == Spawn extension (from-internal, 16104803845, 63) exited non-zero on 'Local/16104803845@from-internal-0000005b;2'
+<--- Transmitting SIP request (437 bytes) to UDP:209.145.55.43:5060 --->
+CANCEL sip:16104803845@209.145.55.43:5060 SIP/2.0
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport;branch=z9hG4bKPj40a0330f-4b8e-435b-9ddb-4d5758800339
+From: <sip:Juanxp12@209.145.55.43>;tag=dadbbe22-b0cf-48d1-8d5e-4542a8f82c52
+To: <sip:16104803845@209.145.55.43>
+Call-ID: 70991fae-94d1-44e5-8262-0082db95e0bd
+CSeq: 17327 CANCEL
+Reason: Q.850;cause=16
+Max-Forwards: 70
+User-Agent: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+    -- Executing [h@from-internal:1] NoOp("Local/16104803845@from-internal-0000005b;2", "=== [FROM-INTERNAL HANGUP] Canal colgado: Local/16104803845@from-internal-0000005b;2 | Causa: 16 | AMD= ===") in new stack
+    -- Executing [h@from-internal:2] Set("Local/16104803845@from-internal-0000005b;2", "TARGET_NUM=16104803845") in new stack
+    -- Executing [h@from-internal:3] GotoIf("Local/16104803845@from-internal-0000005b;2", "0?h_keep_machine_from_internal") in new stack
+    -- Executing [h@from-internal:4] Set("Local/16104803845@from-internal-0000005b;2", "DB(call_status/16104803845)=ended") in new stack
+    -- Executing [h@from-internal:5] System("Local/16104803845@from-internal-0000005b;2", "curl -s -H "X-Internal-Webhook-Key: d3a30cf1becc958fc741558f2603bbfd4c797a7f6677d0d7" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=16104803845&status=ended&cause=16&channel=Local%2F16104803845%40from-internal-0000005b%3B2&agent=1001&tenant=tenant-alpha&mode=cancel_code&userid=user-admin" &") in new stack
+  == Manager 'sammy' logged off from 127.0.0.1
+  == Manager 'sammy' logged off from 127.0.0.1
+<--- Transmitting SIP request (436 bytes) to UDP:209.145.55.43:5060 --->
+OPTIONS sip:209.145.55.43:5060 SIP/2.0
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport;branch=z9hG4bKPj707bc979-238d-4446-a366-c8f5e48d838d
+From: <sip:Juanxp12@209.145.55.43>;tag=bf6af076-4aeb-404d-a253-048bc79cae4e
+To: <sip:209.145.55.43>
+Contact: <sip:Juanxp12@169.58.66.206:47923>
+Call-ID: 56ebb11d-5e13-407a-81b1-c675bba85743
+CSeq: 24461 OPTIONS
+Max-Forwards: 70
+User-Agent: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+    -- Executing [h@from-internal:6] System("Local/16104803845@from-internal-0000005b;2", "curl -s -H "X-Internal-Webhook-Key: d3a30cf1becc958fc741558f2603bbfd4c797a7f6677d0d7" "http://127.0.0.1:3000/api/reseller/deduct?client=1001&secs=0&dest=16104803845&tenant=tenant-alpha" &") in new stack
+  == Manager 'sammy' logged off from 127.0.0.1
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+<--- Received SIP response (415 bytes) from UDP:209.145.55.43:5060 --->
+SIP/2.0 200 OK
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport=47923;received=169.58.66.206;branch=z9hG4bKPj40a0330f-4b8e-435b-9ddb-4d5758800339
+Call-ID: 70991fae-94d1-44e5-8262-0082db95e0bd
+From: <sip:Juanxp12@209.145.55.43>;tag=dadbbe22-b0cf-48d1-8d5e-4542a8f82c52
+To: <sip:16104803845@209.145.55.43>;tag=16a563ad-58a0-4970-b4a0-ab43eeb96c12
+CSeq: 17327 CANCEL
+Server: Asterisk PBX 20.9.2
+Content-Length:  0
+
+
+<--- Received SIP response (431 bytes) from UDP:209.145.55.43:5060 --->
+SIP/2.0 487 Request Terminated
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport=47923;received=169.58.66.206;branch=z9hG4bKPj40a0330f-4b8e-435b-9ddb-4d5758800339
+Call-ID: 70991fae-94d1-44e5-8262-0082db95e0bd
+From: <sip:Juanxp12@209.145.55.43>;tag=dadbbe22-b0cf-48d1-8d5e-4542a8f82c52
+To: <sip:16104803845@209.145.55.43>;tag=16a563ad-58a0-4970-b4a0-ab43eeb96c12
+CSeq: 17327 INVITE
+Server: Asterisk PBX 20.9.2
+Content-Length:  0
+
+
+<--- Transmitting SIP request (448 bytes) to UDP:209.145.55.43:5060 --->
+ACK sip:16104803845@209.145.55.43:5060 SIP/2.0
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport;branch=z9hG4bKPj40a0330f-4b8e-435b-9ddb-4d5758800339
+From: <sip:Juanxp12@209.145.55.43>;tag=dadbbe22-b0cf-48d1-8d5e-4542a8f82c52
+To: <sip:16104803845@209.145.55.43>;tag=16a563ad-58a0-4970-b4a0-ab43eeb96c12
+Call-ID: 70991fae-94d1-44e5-8262-0082db95e0bd
+CSeq: 17327 ACK
+Max-Forwards: 70
+User-Agent: Asterisk PBX GIT-20-352e66b114
+Content-Length:  0
+
+
+<--- Received SIP response (569 bytes) from UDP:209.145.55.43:5060 --->
+SIP/2.0 401 Unauthorized
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport=47923;received=169.58.66.206;branch=z9hG4bKPj707bc979-238d-4446-a366-c8f5e48d838d
+Call-ID: 56ebb11d-5e13-407a-81b1-c675bba85743
+From: <sip:Juanxp12@209.145.55.43>;tag=bf6af076-4aeb-404d-a253-048bc79cae4e
+To: <sip:209.145.55.43>;tag=z9hG4bKPj707bc979-238d-4446-a366-c8f5e48d838d
+CSeq: 24461 OPTIONS
+WWW-Authenticate: Digest realm="asterisk",nonce="1795969770/c3fd3b3ac3b248acb399cfb94e393125",opaque="361c823004519dd5",algorithm=MD5,qop="auth"
+Server: Asterisk PBX 20.9.2
+Content-Length:  0
+
+
+<--- Transmitting SIP request (733 bytes) to UDP:209.145.55.43:5060 --->
+OPTIONS sip:209.145.55.43:5060 SIP/2.0
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport;branch=z9hG4bKPj381ec6e6-3ad5-4cd7-a653-b515279edeeb
+From: <sip:Juanxp12@209.145.55.43>;tag=bf6af076-4aeb-404d-a253-048bc79cae4e
+To: <sip:209.145.55.43>
+Contact: <sip:Juanxp12@169.58.66.206:47923>
+Call-ID: 56ebb11d-5e13-407a-81b1-c675bba85743
+CSeq: 24462 OPTIONS
+Max-Forwards: 70
+User-Agent: Asterisk PBX GIT-20-352e66b114
+Authorization: Digest username="Juanxp12", realm="asterisk", nonce="1795969770/c3fd3b3ac3b248acb399cfb94e393125", uri="sip:209.145.55.43:5060", response="5c4f5eed02cd2e6827e39623b0f68906", algorithm=MD5, cnonce="f956280bdeb94e818ccb5203694f120e", opaque="361c823004519dd5", qop=auth, nc=00000001
+Content-Length:  0
+
+
+<--- Received SIP response (904 bytes) from UDP:209.145.55.43:5060 --->
+SIP/2.0 200 OK
+Via: SIP/2.0/UDP 169.58.66.206:47923;rport=47923;received=169.58.66.206;branch=z9hG4bKPj381ec6e6-3ad5-4cd7-a653-b515279edeeb
+Call-ID: 56ebb11d-5e13-407a-81b1-c675bba85743
+From: <sip:Juanxp12@209.145.55.43>;tag=bf6af076-4aeb-404d-a253-048bc79cae4e
+To: <sip:209.145.55.43>;tag=z9hG4bKPj381ec6e6-3ad5-4cd7-a653-b515279edeeb
+CSeq: 24462 OPTIONS
+Accept: application/sdp, application/dialog-info+xml, application/simple-message-summary, application/pidf+xml, application/xpidf+xml, application/cpim-pidf+xml, application/simple-message-summary, application/pidf+xml, application/dialog-info+xml, message/sipfrag;version=2.0
+Allow: OPTIONS, REGISTER, SUBSCRIBE, NOTIFY, PUBLISH, INVITE, ACK, BYE, CANCEL, UPDATE, PRACK, MESSAGE, INFO, REFER
+Supported: 100rel, timer, replaces, norefersub
+Accept-Encoding: identity
+Accept-Language: en
+Server: Asterisk PBX 20.9.2
+Content-Length:  0
+
+
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+  == Setting global variable 'GLOBAL_CARRIER_HOST' to '209.145.55.43'
+  == Setting global variable 'GLOBAL_DEFAULT_CID_NUM' to ''
+  == Setting global variable 'GLOBAL_DEFAULT_CID_NAME' to ''
+  == Setting global variable 'GLOBAL_DEFAULT_INTRO' to 'custom/bienvenida_corporativa'
+  == Setting global variable 'GLOBAL_DEFAULT_PROMPT' to 'custom/solicitar_codigo_otp'
+  == Setting global variable 'GLOBAL_DEFAULT_WAIT' to 'custom/un_momento_validando_informacion'
+  == Setting global variable 'GLOBAL_DEFAULT_SUCCESS' to 'custom/operacion_bloqueada_exito'
+  == Setting global variable 'GLOBAL_DEFAULT_AGENT' to 'custom/conectar_asesor'
+  == Setting global variable 'GLOBAL_RINGALL_EXTENSIONS' to 'PJSIP/1001&PJSIP/1002&PJSIP/2006&PJSIP/2001&PJSIP/1004'
+    -- Including switch 'DUNDi/e164' in context 'ael-dundi-e164-switch'
+    -- Including switch 'Lua/' in context 'local'
+    -- Including switch 'Lua/' in context 'public'
+    -- Including switch 'Lua/' in context 'default'
+    -- Including switch 'Lua/' in context 'demo'
+    -- Remote UNIX connection disconnected
+vmi3461829*CLI>
+Disconnected from Asterisk server
+Asterisk cleanly ending (0).
