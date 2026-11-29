@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import fs from 'fs';
 import net from 'net';
+import dgram from 'dgram';
 import http from 'http';
 import https from 'https';
 import crypto from 'crypto';
@@ -3788,7 +3789,6 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
   pjsipContent += `type = transport\n`;
   pjsipContent += `protocol = udp\n`;
   pjsipContent += `bind = 0.0.0.0:${activePort}\n`;
-  pjsipContent += `allow_reload = yes\n`;
   pjsipContent += `local_net = 127.0.0.0/8\n`;
   pjsipContent += `local_net = 10.0.0.0/8\n`;
   pjsipContent += `local_net = 172.16.0.0/12\n`;
@@ -3805,7 +3805,6 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
     pjsipContent += `type = transport\n`;
     pjsipContent += `protocol = udp\n`;
     pjsipContent += `bind = 0.0.0.0:5060\n`;
-    pjsipContent += `allow_reload = yes\n`;
     pjsipContent += `local_net = 127.0.0.0/8\n`;
     pjsipContent += `local_net = 10.0.0.0/8\n`;
     pjsipContent += `local_net = 172.16.0.0/12\n`;
@@ -3821,7 +3820,6 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
   pjsipContent += `type = transport\n`;
   pjsipContent += `protocol = tcp\n`;
   pjsipContent += `bind = 0.0.0.0:${activePort}\n`;
-  pjsipContent += `allow_reload = yes\n`;
   pjsipContent += `local_net = 127.0.0.0/8\n`;
   pjsipContent += `local_net = 10.0.0.0/8\n`;
   pjsipContent += `local_net = 172.16.0.0/12\n`;
@@ -3976,9 +3974,11 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
       // effectiveFromUser asegura que el From SIP coincida con la cuenta SIP cuando se especifica o se registra
       const effectiveFromUser = String(carrier.fromuser || '').replace(/[\r\n;]/g, '').trim();
       const isRegTrunk = carrier.authType !== 'ip_auth' && !!cSecret;
-      const trunkTransport = (activePort !== 5060 && cPort !== activePort && carrier.transport !== 'transport-udp')
+      const trunkTransport = carrier.transport === 'transport-udp-5060'
         ? 'transport-udp-5060'
-        : 'transport-udp';
+        : carrier.transport === 'transport-udp'
+        ? 'transport-udp'
+        : (isRegTrunk ? 'transport-udp' : (activePort !== 5060 && cPort !== activePort ? 'transport-udp-5060' : 'transport-udp'));
 
       pjsipContent += `; --- CARRIER: ${cName} (${cHost}:${cPort}) [${isRegTrunk ? 'REGISTRATION' : 'IP_AUTH'}] ---\n`;
 
@@ -4012,13 +4012,10 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
       pjsipContent += `[${cName}_aor]\n`;
       pjsipContent += `type = aor\n`;
       pjsipContent += `contact = sip:${cHost}:${cPort}\n`;
-      const qualifyVal = (carrier.qualifyFreq !== undefined && carrier.qualifyFreq !== null && carrier.qualifyFreq !== '')
-        ? Math.max(0, Number(carrier.qualifyFreq) || 0)
-        : 0;
+      const parsedQualify = Number(carrier.qualifyFreq);
+      const qualifyVal = (!isNaN(parsedQualify) && parsedQualify > 0) ? parsedQualify : 60;
       pjsipContent += `qualify_frequency = ${qualifyVal}\n`;
-      if (qualifyVal > 0) {
-        pjsipContent += `qualify_timeout = 3.0\n`;
-      }
+      pjsipContent += `qualify_timeout = 3.0\n`;
       pjsipContent += `\n`;
 
       pjsipContent += `[${cName}]\n`;
@@ -4053,8 +4050,8 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
         !/asignado/i.test(rawExplicitOutCid)
       );
       if (isRegTrunk) {
-        pjsipContent += `send_pai = ${carrier.sendrpid === 'yes' && hasExplicitOutCid ? 'yes' : 'no'}\n`;
-        pjsipContent += `send_rpid = ${carrier.sendrpid === 'yes' && hasExplicitOutCid ? 'yes' : 'no'}\n`;
+        pjsipContent += `send_pai = ${carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
+        pjsipContent += `send_rpid = ${carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
       } else {
         pjsipContent += `send_pai = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
         pjsipContent += `send_rpid = ${hasExplicitOutCid ? (carrier.sendrpid || 'yes') : (carrier.sendrpid === 'yes' ? 'yes' : 'no')}\n`;
@@ -4626,15 +4623,14 @@ export function generateCleanDialplanConf(
 
       block += ` same => n,GotoIf($["\${TOLOWER(\${ASSIGNED_CARRIER})}" != "${cSlug}" & "\${TOLOWER(\${ASSIGNED_CARRIER})}" != "${epName}" & "\${ASSIGNED_CARRIER}" != "${cId}" & "\${ASSIGNED_CARRIER}" != "${c.name}"]?skip_dedicated_${cSlug}_${tag})\n`;
       block += generateCarrierFormattingLines(c);
-      if (cOutCid) {
-        block += ` same => n,Set(CALLERID(num)=${cOutCid})\n`;
-      }
-      block += ` same => n,NoOp(=== [OUTBOUND DEDICADO] Marcando por Troncal Exclusiva: ${epName} (${cHost}:${cPort}) a \${CARRIER_DIAL_NUM} | CID=${cOutCid || 'Asignado por Proveedor'} ===)\n`;
-      block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(${cOutCid}^${cOutArg2})))\n`;
+      block += ` same => n,Set(EFF_OUT_CID=\${IF($["\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}" != ""]?\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}:${cOutCid})})\n`;
+      block += ` same => n,ExecIf($["\${EFF_OUT_CID}" != ""]?Set(CALLERID(num)=\${EFF_OUT_CID}))\n`;
+      block += ` same => n,NoOp(=== [OUTBOUND DEDICADO] Marcando por Troncal Exclusiva: ${epName} (${cHost}:${cPort}) a \${CARRIER_DIAL_NUM} | CID=\${IF($["\${EFF_OUT_CID}" != ""]?\${EFF_OUT_CID}:Asignado por Proveedor)} ===)\n`;
+      block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2})))\n`;
       block += ` same => n,NoOp(=== Troncal Exclusiva ${epName} finalizo con DIALSTATUS=\${DIALSTATUS} HANGUPCAUSE=\${HANGUPCAUSE} ===)\n`;
       block += ` same => n,GotoIf($["\${DIALSTATUS}" = "ANSWER" | "\${DIALSTATUS}" = "BUSY" | "\${DIALSTATUS}" = "CANCEL" | "\${DIALSTATUS}" = "NOANSWER"]?${labelEnd})\n`;
       if (!isIpAuth) {
-        block += ` same => n,Dial(${fallbackDialTarget},25,${safeFlags}Ib(sub-pjsip-outbound^s^1(${cOutCid}^${cOutArg2})))\n`;
+        block += ` same => n,Dial(${fallbackDialTarget},25,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2})))\n`;
       }
       block += ` same => n,NoOp(=== [AISLAMIENTO ESTRICTO] Troncal exclusiva ${epName} finalizada (\${DIALSTATUS}) - NO conmuta a troncales de otros Call Centers ===)\n`;
       block += ` same => n,Goto(${labelEnd})\n`;
@@ -4672,14 +4668,13 @@ export function generateCleanDialplanConf(
       }
 
       block += generateCarrierFormattingLines(c);
-      if (cOutCid) {
-        block += ` same => n,Set(CALLERID(num)=${cOutCid})\n`;
-      }
-      block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(${cOutCid}^${cOutArg2})))\n`;
+      block += ` same => n,Set(EFF_OUT_CID=\${IF($["\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}" != ""]?\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}:${cOutCid})})\n`;
+      block += ` same => n,ExecIf($["\${EFF_OUT_CID}" != ""]?Set(CALLERID(num)=\${EFF_OUT_CID}))\n`;
+      block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2})))\n`;
       block += ` same => n,NoOp(=== Troncal ${epName} finalizo con DIALSTATUS=\${DIALSTATUS} HANGUPCAUSE=\${HANGUPCAUSE} ===)\n`;
       block += ` same => n,GotoIf($["\${DIALSTATUS}" = "ANSWER" | "\${DIALSTATUS}" = "BUSY" | "\${DIALSTATUS}" = "CANCEL" | "\${DIALSTATUS}" = "NOANSWER"]?${labelEnd})\n`;
       if (!isIpAuth) {
-        block += ` same => n,Dial(${fallbackDialTarget},25,${safeFlags}Ib(sub-pjsip-outbound^s^1(${cOutCid}^${cOutArg2})))\n`;
+        block += ` same => n,Dial(${fallbackDialTarget},25,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2})))\n`;
         block += ` same => n,GotoIf($["\${DIALSTATUS}" = "ANSWER" | "\${DIALSTATUS}" = "BUSY" | "\${DIALSTATUS}" = "CANCEL" | "\${DIALSTATUS}" = "NOANSWER"]?${labelEnd})\n`;
       }
     });
@@ -6509,37 +6504,55 @@ app.post('/api/asterisk/carriers/ping', async (req, res) => {
       } catch (_) {}
     }
 
-    // Network/TCP+DNS probe fallback if Asterisk didn't return qualify RTT
-    let dnsResolved = false;
+    // Real UDP SIP OPTIONS probe (verifies SIP UDP port actually responds instead of faking TCP RST)
+    let udpSipResponded = false;
+    let udpSipStatusLine = '';
     if (cleanHost) {
       const start = Date.now();
       await new Promise<void>((resolve) => {
-        const sock = new net.Socket();
+        const udpSock = dgram.createSocket('udp4');
         let done = false;
-        const finish = (ok: boolean) => {
+        const finish = (ok: boolean, statusLine = '') => {
           if (done) return;
           done = true;
-          try { sock.destroy(); } catch (_) {}
+          clearTimeout(timer);
+          try { udpSock.close(); } catch (_) {}
           if (ok) {
-            dnsResolved = true;
+            udpSipResponded = true;
+            udpSipStatusLine = statusLine;
             reachable = true;
             if (rttMs === null) rttMs = Math.max(1, Date.now() - start);
           }
           resolve();
         };
-        sock.setTimeout(1800);
-        sock.on('connect', () => finish(true));
-        sock.on('timeout', () => finish(false));
-        sock.on('error', (err: any) => {
-          // ECONNREFUSED on TCP 5060 still proves host IP is reachable (SIP typically listens UDP only)
-          if (err && err.code === 'ECONNREFUSED') {
-            finish(true);
-          } else {
-            finish(false);
+        const timer = setTimeout(() => finish(false), 1800);
+        udpSock.on('error', () => finish(false));
+        udpSock.on('message', (msg) => {
+          const text = msg.toString('utf8');
+          const firstLine = text.split(/\r?\n/)[0] || '';
+          if (/^SIP\/2\.0/i.test(firstLine) || /SIP\/2\.0/i.test(text)) {
+            finish(true, firstLine.trim());
           }
         });
+        const branch = `z9hG4bK-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const callId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}@probe`;
+        const localIp = detectedExternalIp || '127.0.0.1';
+        const optionsPkt =
+          `OPTIONS sip:${cleanHost}:${targetPort} SIP/2.0\r\n` +
+          `Via: SIP/2.0/UDP ${localIp}:5069;rport;branch=${branch}\r\n` +
+          `Max-Forwards: 70\r\n` +
+          `From: <sip:probe@${localIp}>;tag=${branch}\r\n` +
+          `To: <sip:${cleanHost}:${targetPort}>\r\n` +
+          `Call-ID: ${callId}\r\n` +
+          `CSeq: 1 OPTIONS\r\n` +
+          `Contact: <sip:probe@${localIp}:5069>\r\n` +
+          `Accept: application/sdp\r\n` +
+          `Content-Length: 0\r\n\r\n`;
         try {
-          sock.connect(targetPort, cleanHost);
+          const buf = Buffer.from(optionsPkt, 'utf8');
+          udpSock.send(buf, 0, buf.length, targetPort, cleanHost, (err) => {
+            if (err) finish(false);
+          });
         } catch (_) {
           finish(false);
         }
@@ -6551,10 +6564,12 @@ app.post('/api/asterisk/carriers/ping', async (req, res) => {
       carrier: slug || name,
       host: cleanHost,
       port: targetPort,
-      reachable: reachable || dnsResolved,
+      reachable: reachable || udpSipResponded,
+      udpSipResponded,
+      udpSipStatusLine,
       registered,
       registrationState: registrationState || (authType === 'ip_auth' ? 'IP_Auth' : 'Pendiente'),
-      endpointState: endpointState || 'Verificado',
+      endpointState: endpointState || (udpSipResponded ? 'SIP UDP OK' : 'Sin respuesta SIP UDP'),
       latencyMs: rttMs,
     });
   } catch (err: any) {
@@ -8072,13 +8087,18 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       }
     }
 
-    // Caller ID assigned by the SIP provider (use carrier's explicit outboundCallerId only if configured on that carrier)
+    // Caller ID assigned by carrier config or explicit request (if >= 7 digits); otherwise let SIP provider assign natively
     const carrierExplicitCid = resolvedCarrierObj?.outboundCallerId && !String(resolvedCarrierObj.outboundCallerId).includes('5550199') && !/asignado/i.test(String(resolvedCarrierObj.outboundCallerId))
       ? String(resolvedCarrierObj.outboundCallerId).trim()
+      : '';
+    const reqExplicitCid = (effectiveCidNum && effectiveCidNum.replace(/[^0-9]/g, '').length >= 7)
+      ? effectiveCidNum
       : '';
     if (carrierExplicitCid) {
       effectiveCidNum = carrierExplicitCid;
       effectiveCidName = resolvedCarrierObj?.outboundCallerName || resolvedCarrierObj?.outboundCallerIdName || '';
+    } else if (reqExplicitCid) {
+      effectiveCidNum = reqExplicitCid;
     } else {
       // Let the provider assign Caller ID natively on the SIP trunk
       effectiveCidNum = '';

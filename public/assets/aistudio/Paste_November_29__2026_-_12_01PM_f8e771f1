@@ -1,0 +1,232 @@
+Connected to Asterisk GIT-20-352e66b114 currently running on vmi3461829 (pid = 3                                                                                                             303)
+    -- Remote UNIX connection
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+[2026-11-29 12:01:20.656] WARNING[334019]: db.c:540 ast_db_del2: AstDB key /ivr_                                                                                                             vars/16104803845_cancelled does not exist
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection disconnected
+  == Manager 'sammy' logged on from 127.0.0.1
+  == Manager 'sammy' logged off from 127.0.0.1
+    -- Called 16104803845@from-internal/n
+    -- Executing [16104803845@from-internal:1] NoOp("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "Llamada Saliente 11 digitos a 16104803845") in new stack
+    -- Executing [16104803845@from-internal:2] Set("Local/16104803845@from-inter                                                                                                             nal-00000052;2", "CALLING_USER=1001") in new stack
+[2026-11-29 12:01:20.975] WARNING[334094][C-000000af]: func_channel.c:611 func_c                                                                                                             hannel_read: Unknown or unavailable item requested: 'endpoint'
+    -- Executing [16104803845@from-internal:3] ExecIf("Local/16104803845@from-in                                                                                                             ternal-00000052;2", "0?Set(CALLING_USER=)") in new stack
+    -- Executing [16104803845@from-internal:4] ExecIf("Local/16104803845@from-in                                                                                                             ternal-00000052;2", "0?Set(__CALLING_AGENT=1001)") in new stack
+    -- Executing [16104803845@from-internal:5] ExecIf("Local/16104803845@from-in                                                                                                             ternal-00000052;2", "0?Set(__IVR_AGENT_EXTEN=1001)") in new stack
+    -- Executing [16104803845@from-internal:6] Set("Local/16104803845@from-inter                                                                                                             nal-00000052;2", "__CALL_DEST=16104803845") in new stack
+    -- Executing [16104803845@from-internal:7] Set("Local/16104803845@from-inter                                                                                                             nal-00000052;2", "CLIENT_BAL=10") in new stack
+    -- Executing [16104803845@from-internal:8] Set("Local/16104803845@from-inter                                                                                                             nal-00000052;2", "CLIENT_CUT=1") in new stack
+    -- Executing [16104803845@from-internal:9] GotoIf("Local/16104803845@from-in                                                                                                             ternal-00000052;2", "0?allow_11d") in new stack
+    -- Executing [16104803845@from-internal:10] GotoIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "1?allow_11d") in new stack
+    -- Goto (from-internal,16104803845,15)
+    -- Executing [16104803845@from-internal:15] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "DB(last_agent_call/16104803845)=1001") in new stack
+    -- Executing [16104803845@from-internal:16] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "DB(last_agent_call/1001)=1001") in new stack
+    -- Executing [16104803845@from-internal:17] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "TARGET_DEST=16104803845") in new stack
+    -- Executing [16104803845@from-internal:18] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "__TARGET_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:19] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "__TARGET_DEST=16104803845") in new stack
+    -- Executing [16104803845@from-internal:20] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "__CALL_DEST=16104803845") in new stack
+    -- Executing [16104803845@from-internal:21] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "__CUSTOMER_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:22] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "CALLERID(pres)=allowed_not_screened") in new stack
+    -- Executing [16104803845@from-internal:23] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(REC_OUT_11D=/var/spool/asterisk/monitor/20261129-120                                                                                                             120_OUT_1001_to_16104803845_1795968080.336.wav)") in new stack
+    -- Executing [16104803845@from-internal:24] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?NoOp(=== [MIXMONITOR OUT] Grabando llamada saliente de 1                                                                                                             001:  ===)") in new stack
+    -- Executing [16104803845@from-internal:25] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?MixMonitor(,b)") in new stack
+    -- Executing [16104803845@from-internal:26] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "DIAL_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:27] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(DIAL_NUM=104803845)") in new stack
+    -- Executing [16104803845@from-internal:28] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(DIAL_NUM=04803845)") in new stack
+    -- Executing [16104803845@from-internal:29] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "CALLING_USER_CHAN=1001") in new stack
+[2026-11-29 12:01:20.979] WARNING[334094][C-000000af]: func_channel.c:611 func_c                                                                                                             hannel_read: Unknown or unavailable item requested: 'endpoint'
+    -- Executing [16104803845@from-internal:30] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(CALLING_USER_CHAN=)") in new stack
+    -- Executing [16104803845@from-internal:31] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "ASSIGNED_CARRIER=") in new stack
+    -- Executing [16104803845@from-internal:32] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "1?Set(ASSIGNED_CARRIER=)") in new stack
+    -- Executing [16104803845@from-internal:33] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "1?Set(ASSIGNED_CARRIER=)") in new stack
+    -- Executing [16104803845@from-internal:34] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "1?Set(ASSIGNED_CARRIER=televoxin)") in new stack
+    -- Executing [16104803845@from-internal:35] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(ASSIGNED_CARRIER=televoxin)") in new stack
+    -- Executing [16104803845@from-internal:36] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(ASSIGNED_CARRIER=televoxin)") in new stack
+    -- Executing [16104803845@from-internal:37] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "1?Set(__TENANT_ID=tenant-alpha)") in new stack
+    -- Executing [16104803845@from-internal:38] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(ASSIGNED_CARRIER=televoxin)") in new stack
+    -- Executing [16104803845@from-internal:39] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(__TENANT_ID=tenant-bpo)") in new stack
+    -- Executing [16104803845@from-internal:40] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(ASSIGNED_CARRIER=twilio_trunk)") in new stack
+    -- Executing [16104803845@from-internal:41] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(__TENANT_ID=tenant-vip)") in new stack
+    -- Executing [16104803845@from-internal:42] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(ASSIGNED_CARRIER=carrier_nacional)") in new stack
+    -- Executing [16104803845@from-internal:43] GotoIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?skip_tenant_bal_11d") in new stack
+    -- Executing [16104803845@from-internal:44] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "TENANT_BAL=66.7") in new stack
+    -- Executing [16104803845@from-internal:45] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "TENANT_CUT=1") in new stack
+    -- Executing [16104803845@from-internal:46] GotoIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?skip_tenant_bal_11d") in new stack
+    -- Executing [16104803845@from-internal:47] GotoIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "1?skip_tenant_bal_11d") in new stack
+    -- Goto (from-internal,16104803845,52)
+    -- Executing [16104803845@from-internal:52] NoOp("Local/16104803845@from-int                                                                                                             ernal-00000052;2", "") in new stack
+    -- Executing [16104803845@from-internal:53] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?System(curl -s -H "X-Internal-Webhook-Key: d3a30cf1becc9                                                                                                             58fc741558f2603bbfd4c797a7f6677d0d7" "http://127.0.0.1:3000/api/asterisk/call/st                                                                                                             atus/update?number=16104803845&status=talking&agent=1001&tenant=tenant-alpha&cha                                                                                                             nnel=Local%2F16104803845%40from-internal-00000052%3B2" &)") in new stack
+    -- Executing [16104803845@from-internal:54] GotoIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?standard_carriers_11d") in new stack
+    -- Executing [16104803845@from-internal:55] NoOp("Local/16104803845@from-int                                                                                                             ernal-00000052;2", "=== [CARRIER DEDICADO] Intentando troncal exclusiva asignada                                                                                                             : televoxin para destino 16104803845 ===") in new stack
+    -- Executing [16104803845@from-internal:56] GotoIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?skip_dedicated_televoxin_11d") in new stack
+    -- Executing [16104803845@from-internal:57] Set("Local/16104803845@from-inte                                                                                                             rnal-00000052;2", "CARRIER_DIAL_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:58] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(CARRIER_DIAL_NUM=116104803845)") in new stack
+    -- Executing [16104803845@from-internal:59] ExecIf("Local/16104803845@from-i                                                                                                             nternal-00000052;2", "0?Set(CARRIER_DIAL_NUM=116104803845)") in new stack
+    -- Executing [16104803845@from-internal:60] NoOp("Local/16104803845@from-int                                                                                                             ernal-00000052;2", "=== [OUTBOUND DEDICADO] Marcando por Troncal Exclusiva: tele                                                                                                             voxin (209.145.55.43:5060) a 16104803845 | CID=Asignado por Proveedor ===") in n                                                                                                             ew stack
+    -- Executing [16104803845@from-internal:61] Dial("Local/16104803845@from-int                                                                                                             ernal-00000052;2", "PJSIP/16104803845@televoxin,40,TIb(sub-pjsip-outbound^s^1(^)                                                                                                             )") in new stack
+    -- PJSIP/televoxin-000000ab Internal Gosub(sub-pjsip-outbound,s,1(,)) start
+    -- Executing [s@sub-pjsip-outbound:1] NoOp("PJSIP/televoxin-000000ab", "===                                                                                                              [OUTBOUND PRE-DIAL] Canal: PJSIP/televoxin-000000ab | CID Carrier= | TrunkUser=                                                                                                              ===") in new stack
+    -- Executing [s@sub-pjsip-outbound:2] Set("PJSIP/televoxin-000000ab", "CALLE                                                                                                             RID(pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:3] Set("PJSIP/televoxin-000000ab", "CALLE                                                                                                             RID(num-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:4] Set("PJSIP/televoxin-000000ab", "CALLE                                                                                                             RID(name-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:5] GotoIf("PJSIP/televoxin-000000ab", "0?                                                                                                             set_explicit_carrier_cid:provider_assigned_cid") in new stack
+    -- Goto (sub-pjsip-outbound,s,9)
+    -- Executing [s@sub-pjsip-outbound:9] Set("PJSIP/televoxin-000000ab", "CALLE                                                                                                             RID(name)=") in new stack
+    -- Executing [s@sub-pjsip-outbound:10] ExecIf("PJSIP/televoxin-000000ab", "0                                                                                                             ?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:11] ExecIf("PJSIP/televoxin-000000ab", "1                                                                                                             ?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:12] NoOp("PJSIP/televoxin-000000ab", "===                                                                                                              [OUTBOUND CARRIER] CallerID asignado directamente por el proveedor SIP (num=) =                                                                                                             ==") in new stack
+    -- Executing [s@sub-pjsip-outbound:13] Return("PJSIP/televoxin-000000ab", ""                                                                                                             ) in new stack
+  == Spawn extension (trunkinbound, 16104803845, 1) exited non-zero on 'PJSIP/te                                                                                                             levoxin-000000ab'
+    -- PJSIP/televoxin-000000ab Internal Gosub(sub-pjsip-outbound,s,1(,)) comple                                                                                                             te GOSUB_RETVAL=
+    -- Called PJSIP/16104803845@televoxin
+    -- Connected line update to Local/16104803845@from-internal-00000052;2 preve                                                                                                             nted.
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+  == Manager 'sammy' logged on from 127.0.0.1
+    -- Manager 'sammy' from 127.0.0.1, hanging up channel: Local/16104803845@fro                                                                                                             m-internal-00000052;2
+  == Manager 'sammy' logged on from 127.0.0.1
+  == Spawn extension (from-internal, 16104803845, 61) exited non-zero on 'Local/                                                                                                             16104803845@from-internal-00000052;2'
+  == Manager 'sammy' logged on from 127.0.0.1
+    -- Executing [h@from-internal:1] NoOp("Local/16104803845@from-internal-00000                                                                                                             052;2", "=== [FROM-INTERNAL HANGUP] Canal colgado: Local/16104803845@from-intern                                                                                                             al-00000052;2 | Causa: 16 | AMD= ===") in new stack
+    -- Executing [h@from-internal:2] Set("Local/16104803845@from-internal-000000                                                                                                             52;2", "TARGET_NUM=16104803845") in new stack
+    -- Executing [h@from-internal:3] GotoIf("Local/16104803845@from-internal-000                                                                                                             00052;2", "0?h_keep_machine_from_internal") in new stack
+  == Manager 'sammy' logged off from 127.0.0.1
+    -- Executing [h@from-internal:4] Set("Local/16104803845@from-internal-000000                                                                                                             52;2", "DB(call_status/16104803845)=ended") in new stack
+    -- Executing [h@from-internal:5] System("Local/16104803845@from-internal-000                                                                                                             00052;2", "curl -s -H "X-Internal-Webhook-Key: d3a30cf1becc958fc741558f2603bbfd4                                                                                                             c797a7f6677d0d7" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=1                                                                                                             6104803845&status=ended&cause=16&channel=Local%2F16104803845%40from-internal-000                                                                                                             00052%3B2&agent=1001&tenant=tenant-alpha&mode=otp_press1&userid=user-admin" &")                                                                                                              in new stack
+    -- Manager 'sammy' from 127.0.0.1, hanging up channel: Local/16104803845@fro                                                                                                             m-internal-00000052;1
+  == Manager 'sammy' logged off from 127.0.0.1
+  == Manager 'sammy' logged off from 127.0.0.1
+    -- Executing [h@from-internal:6] System("Local/16104803845@from-internal-000                                                                                                             00052;2", "curl -s -H "X-Internal-Webhook-Key: d3a30cf1becc958fc741558f2603bbfd4                                                                                                             c797a7f6677d0d7" "http://127.0.0.1:3000/api/reseller/deduct?client=1001&secs=0&d                                                                                                             est=16104803845&tenant=tenant-alpha" &") in new stack
+    -- Remote UNIX connection
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+  == Setting global variable 'GLOBAL_CARRIER_HOST' to '209.145.55.43'
+  == Setting global variable 'GLOBAL_DEFAULT_CID_NUM' to ''
+  == Setting global variable 'GLOBAL_DEFAULT_CID_NAME' to ''
+  == Setting global variable 'GLOBAL_DEFAULT_INTRO' to 'custom/bienvenida_corpor                                                                                                             ativa'
+  == Setting global variable 'GLOBAL_DEFAULT_PROMPT' to 'custom/solicitar_codigo                                                                                                             _otp'
+  == Setting global variable 'GLOBAL_DEFAULT_WAIT' to 'custom/un_momento_validan                                                                                                             do_informacion'
+  == Setting global variable 'GLOBAL_DEFAULT_SUCCESS' to 'custom/operacion_bloqu                                                                                                             eada_exito'
+  == Setting global variable 'GLOBAL_DEFAULT_AGENT' to 'custom/conectar_asesor'
+  == Setting global variable 'GLOBAL_RINGALL_EXTENSIONS' to 'PJSIP/1001&PJSIP/10                                                                                                             02&PJSIP/2006&PJSIP/2001&PJSIP/1004'
+    -- Including switch 'DUNDi/e164' in context 'ael-dundi-e164-switch'
+    -- Including switch 'Lua/' in context 'local'
+    -- Including switch 'Lua/' in context 'default'
+    -- Including switch 'Lua/' in context 'public'
+    -- Including switch 'Lua/' in context 'demo'
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+vmi3461829*CLI>

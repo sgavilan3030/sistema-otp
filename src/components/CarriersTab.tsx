@@ -106,7 +106,7 @@ export const CarriersTab: React.FC<CarriersTabProps> = ({
   const [inboundContext, setInboundContext] = useState('trunkinbound');
   const [outboundCallerId, setOutboundCallerId] = useState('');
   const [selectedCodecs, setSelectedCodecs] = useState<string[]>(['ulaw', 'alaw']);
-  const [qualifyFreq, setQualifyFreq] = useState(0);
+  const [qualifyFreq, setQualifyFreq] = useState(60);
   const [fromuser, setFromuser] = useState('');
   const [sendrpid, setSendrpid] = useState<'yes' | 'no'>('yes');
   const [trustrpid, setTrustrpid] = useState<'yes' | 'no'>('yes');
@@ -346,7 +346,7 @@ export const CarriersTab: React.FC<CarriersTabProps> = ({
       text += `; --- REGISTRO SIP SALIENTE (USUARIO & CONTRASEÑA) ---\n` +
               `[reg_${slug}]\n` +
               `type = registration\n` +
-              `transport = transport-udp-5060\n` +
+              `transport = transport-udp\n` +
               `outbound_auth = auth_${slug}\n` +
               `server_uri = sip:${c.host}:${c.port}\n` +
               `client_uri = sip:${c.username || slug}@${c.host}:${c.port}\n` +

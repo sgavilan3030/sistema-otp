@@ -136,6 +136,7 @@ asterisk -rx "core reload" 2>/dev/null || true
 asterisk -rx "pjsip reload" 2>/dev/null || true
 asterisk -rx "dialplan reload" 2>/dev/null || true
 asterisk -rx "manager reload" 2>/dev/null || true
+asterisk -rx "pjsip send register reg_televoxin" 2>/dev/null || true
 asterisk -rx "pjsip send register reg_televox" 2>/dev/null || true
 asterisk -rx "pjsip send register reg_ghost" 2>/dev/null || true
 echo "Estado de registros SIP con el proveedor:"

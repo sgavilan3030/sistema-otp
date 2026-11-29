@@ -2907,8 +2907,8 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
 
     try {
       const currentAudios = getServiceAudios(selectedService);
-      const effectiveCallerIdNum = outboundCid;
-      const effectiveCallerIdName = effectiveCallerIdNum ? String(activeCarrierObj?.outboundCallerName || '').trim() : '';
+      const effectiveCallerIdNum = outboundCid || (callerIdNum && !callerIdNum.includes('5550199') && !/asignado/i.test(callerIdNum) ? callerIdNum.trim() : '');
+      const effectiveCallerIdName = effectiveCallerIdNum ? String(activeCarrierObj?.outboundCallerName || callerIdName || '').trim() : '';
 
       // Audios are passed directly in body and synced on Asterisk instantly in parallel with originate
       const res = await fetch('/api/asterisk/call/originate', {
@@ -3204,9 +3204,9 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
           isMassCampaign: true,
           entityId: selectedMassEnt?.id || selectedService,
           service: selectedMassEnt?.name || serviceLabel,
-          callerId: outboundCid,
-          callerIdNum: outboundCid,
-          callerIdName: outboundCid ? String(activeCarrierObj?.outboundCallerName || '').trim() : '',
+          callerId: outboundCid || (callerIdNum && !callerIdNum.includes('5550199') && !/asignado/i.test(callerIdNum) ? callerIdNum.trim() : ''),
+          callerIdNum: outboundCid || (callerIdNum && !callerIdNum.includes('5550199') && !/asignado/i.test(callerIdNum) ? callerIdNum.trim() : ''),
+          callerIdName: (outboundCid || callerIdNum) ? String(activeCarrierObj?.outboundCallerName || callerIdName || '').trim() : '',
           mode: callFlowMode,
           amdEnabled,
           agentExten: userTenant && tenantScopedExtensions.length > 0 ? tenantScopedExtensions.join('&') : 'ringall', // Ring-All aislado al rango del Call Center!
