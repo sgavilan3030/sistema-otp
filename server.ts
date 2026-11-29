@@ -6277,21 +6277,13 @@ async function autoRepairAsteriskPjsipOnStartup() {
 
     if (pjsipChanged) {
       await writeAsteriskConfigFile(pjsipPath, cleanPjsip);
-      const transportChanged = existingPjsipRaw.includes('allow_reload') ||
-        (existingPjsipRaw.includes('transport-udp-5060') && !cleanPjsip.includes('transport-udp-5060'));
       if (hasLocalAsterisk) {
         const bin = getAsteriskBinary();
         const regCmds = storedCarriers
           .filter((c: any) => c && c.name && c.enabled !== false && c.status !== 'disabled' && c.authType !== 'ip_auth' && c.secret)
           .map((c: any) => `"${bin}" -rx "pjsip send register reg_${String(c.name).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_')}"`)
           .join('; ');
-        if (transportChanged) {
-          exec(`"${bin}" -rx "core restart gracefully" 2>/dev/null || "${bin}" -rx "pjsip reload"`, () => {
-            if (regCmds) setTimeout(() => exec(regCmds, () => {}), 2500);
-          });
-        } else {
-          exec(`"${bin}" -rx "pjsip reload" && ${regCmds || 'true'}`, () => {});
-        }
+        exec(`"${bin}" -rx "pjsip reload"${regCmds ? ` && ${regCmds}` : ''}`, () => {});
       } else {
         try {
           await sendAmiAction('127.0.0.1', AMI_PORT, AMI_USER, AMI_SECRET, ['pjsip reload']);

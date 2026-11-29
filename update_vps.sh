@@ -178,14 +178,30 @@ else
   echo "✓ Aplicacion iniciada en producción en segundo plano (PID: $!)."
 fi
 
-echo "Esperando 3s a que el backend regenere /etc/asterisk/pjsip.conf y reiniciando transportes PJSIP..."
+echo "Esperando 3s a que el backend regenere /etc/asterisk/pjsip.conf y verificando Asterisk..."
 sleep 3
-if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet asterisk 2>/dev/null; then
-  systemctl restart asterisk 2>/dev/null || asterisk -rx "core restart gracefully" 2>/dev/null || true
+if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q "^asterisk\.service"; then
+  systemctl restart asterisk 2>/dev/null || systemctl start asterisk 2>/dev/null || true
+elif ! pgrep -x asterisk >/dev/null 2>&1; then
+  safe_asterisk 2>/dev/null || /usr/sbin/asterisk 2>/dev/null || asterisk 2>/dev/null || true
 else
-  asterisk -rx "core restart gracefully" 2>/dev/null || true
+  asterisk -rx "pjsip reload" 2>/dev/null || true
+  asterisk -rx "dialplan reload" 2>/dev/null || true
 fi
-sleep 2
+
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  if asterisk -rx "core show uptime" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+
+if ! asterisk -rx "core show uptime" >/dev/null 2>&1; then
+  echo "-> Iniciando demonio Asterisk..."
+  systemctl start asterisk 2>/dev/null || /usr/sbin/asterisk 2>/dev/null || asterisk 2>/dev/null || true
+  sleep 3
+fi
+
 asterisk -rx "pjsip send register reg_televoxin" 2>/dev/null || true
 asterisk -rx "pjsip send register reg_televox" 2>/dev/null || true
 asterisk -rx "pjsip send register reg_ghost" 2>/dev/null || true
