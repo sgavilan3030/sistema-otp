@@ -2096,10 +2096,13 @@ function amiFastOriginate(
         let varLines = '';
         for (const [k, v] of Object.entries(variables)) {
           if (v !== undefined && v !== null && v !== '') {
-            varLines += `Variable: ${k}=${v}\r\n`;
+            const safeVal = String(v).replace(/[\r\n]/g, '').trim();
+            if (safeVal) {
+              varLines += `Variable: ${k}=${safeVal}\r\n`;
+            }
           }
         }
-        const cleanCallerId = String(callerId || '').trim();
+        const cleanCallerId = String(callerId || '').replace(/[\r\n]/g, '').trim();
         const callerIdLine = cleanCallerId && cleanCallerId !== '"" <>' && !cleanCallerId.includes('5550199')
           ? `CallerID: ${cleanCallerId}\r\n`
           : '';
@@ -2113,7 +2116,7 @@ function amiFastOriginate(
           callerIdLine +
           codecsLine +
           `Async: true\r\n` +
-          `Timeout: 45000\r\n` +
+          `Timeout: 75000\r\n` +
           varLines +
           `\r\n`;
 
@@ -2165,10 +2168,13 @@ async function fallbackOriginate(
       let varLines = '';
       for (const [k, v] of Object.entries(variables)) {
         if (v !== undefined && v !== null && v !== '') {
-          varLines += `Set: ${k}=${v}\n`;
+          const safeVal = String(v).replace(/[\r\n]/g, '').trim();
+          if (safeVal) {
+            varLines += `Set: ${k}=${safeVal}\n`;
+          }
         }
       }
-      const cleanCallerId = String(callerId || '').trim();
+      const cleanCallerId = String(callerId || '').replace(/[\r\n]/g, '').trim();
       const callerIdSpoolLine = cleanCallerId && cleanCallerId !== '"" <>' && !cleanCallerId.includes('5550199')
         ? `CallerID: ${cleanCallerId}\n`
         : '';
@@ -2180,7 +2186,7 @@ Extension: ${exten}
 Priority: 1
 MaxRetries: 0
 RetryTime: 60
-WaitTime: 45
+WaitTime: 75
 ${varLines}
 `;
       const tempPath = `/tmp/ast_call_${Date.now()}_${Math.random().toString(36).substring(2, 6)}.call`;
@@ -3998,7 +4004,7 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
       // effectiveFromUser asegura que el From SIP coincida con la cuenta SIP cuando se especifica o se registra
       const effectiveFromUser = String(carrier.fromuser || '').replace(/[\r\n;]/g, '').trim();
       const isRegTrunk = carrier.authType !== 'ip_auth' && !!cSecret;
-      const trunkTransport = carrier.transport === 'transport-udp-5060'
+      const trunkTransport = (activePort !== 5060 && carrier.transport === 'transport-udp-5060')
         ? 'transport-udp-5060'
         : carrier.transport === 'transport-udp'
         ? 'transport-udp'
@@ -4074,13 +4080,9 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
         !rawExplicitOutCid.includes('5550199') &&
         !/asignado/i.test(rawExplicitOutCid)
       );
-      if (isRegTrunk) {
-        pjsipContent += `send_pai = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
-        pjsipContent += `send_rpid = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
-      } else {
-        pjsipContent += `send_pai = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
-        pjsipContent += `send_rpid = ${hasExplicitOutCid ? (carrier.sendrpid || 'yes') : (carrier.sendrpid === 'yes' ? 'yes' : 'no')}\n`;
-      }
+      const enableEndpointPai = Boolean(hasExplicitOutCid && carrier.sendrpid !== 'no');
+      pjsipContent += `send_pai = ${enableEndpointPai ? 'yes' : 'no'}\n`;
+      pjsipContent += `send_rpid = ${enableEndpointPai ? 'yes' : 'no'}\n`;
       pjsipContent += `trust_id_outbound = yes\n`;
       pjsipContent += `trust_id_inbound = ${carrier.trustrpid || 'yes'}\n`;
       pjsipContent += `callerid_privacy = allowed\n`;
@@ -4105,14 +4107,14 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
         pjsipContent += `allow = ${cCodecs}\n`;
         pjsipContent += `aors = televoxin_aor\n`;
         if (isRegTrunk) pjsipContent += `outbound_auth = auth_televoxin\n`;
-        pjsipContent += `from_user = ${effectiveFromUser || cUser}\n`;
+        if (effectiveFromUser || isRegTrunk) pjsipContent += `from_user = ${effectiveFromUser || cUser}\n`;
         pjsipContent += `from_domain = ${cHost}\n`;
         pjsipContent += `direct_media = no\n`;
         pjsipContent += `rtp_symmetric = yes\n`;
         pjsipContent += `force_rport = yes\n`;
         pjsipContent += `rewrite_contact = yes\n`;
-        pjsipContent += `send_pai = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
-        pjsipContent += `send_rpid = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
+        pjsipContent += `send_pai = ${enableEndpointPai ? 'yes' : 'no'}\n`;
+        pjsipContent += `send_rpid = ${enableEndpointPai ? 'yes' : 'no'}\n`;
         pjsipContent += `trust_id_outbound = yes\n`;
         pjsipContent += `trust_id_inbound = yes\n`;
         pjsipContent += `callerid_privacy = allowed\n`;
@@ -4133,14 +4135,14 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
         pjsipContent += `allow = ${cCodecs}\n`;
         pjsipContent += `aors = televox_aor\n`;
         if (isRegTrunk) pjsipContent += `outbound_auth = auth_televox\n`;
-        pjsipContent += `from_user = ${effectiveFromUser || cUser}\n`;
+        if (effectiveFromUser || isRegTrunk) pjsipContent += `from_user = ${effectiveFromUser || cUser}\n`;
         pjsipContent += `from_domain = ${cHost}\n`;
         pjsipContent += `direct_media = no\n`;
         pjsipContent += `rtp_symmetric = yes\n`;
         pjsipContent += `force_rport = yes\n`;
         pjsipContent += `rewrite_contact = yes\n`;
-        pjsipContent += `send_pai = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
-        pjsipContent += `send_rpid = ${hasExplicitOutCid || carrier.sendrpid === 'yes' ? 'yes' : 'no'}\n`;
+        pjsipContent += `send_pai = ${enableEndpointPai ? 'yes' : 'no'}\n`;
+        pjsipContent += `send_rpid = ${enableEndpointPai ? 'yes' : 'no'}\n`;
         pjsipContent += `trust_id_outbound = yes\n`;
         pjsipContent += `trust_id_inbound = yes\n`;
         pjsipContent += `callerid_privacy = allowed\n`;
@@ -4333,8 +4335,9 @@ export function generateCleanDialplanConf(
   dialplanContent += ` same => n,Return()\n`;
   dialplanContent += ` same => n(provider_assigned_cid),Set(CALLERID(name)=)\n`;
   dialplanContent += ` same => n,ExecIf($["\${ARG2}" != "" & \${REGEX("^[+]?[0-9]{7,}$" \${ARG2})} = 1 & $["\${CALLERID(num)}" = "" | "\${CALLERID(num)}" = "18005550199" | "\${CALLERID(num)}" = "+18005550199" | \${LEN(\${CALLERID(num)})} < 7 | "\${CALLERID(num)}" = "\${TARGET_NUM}" | "\${CALLERID(num)}" = "\${CALL_DEST}"]]?Set(CALLERID(num)=\${ARG2}))\n`;
-  dialplanContent += ` same => n,ExecIf($[$["\${ARG2}" = "" | \${REGEX("^[+]?[0-9]{7,}$" \${ARG2})} = 0] & $["\${CALLERID(num)}" = "18005550199" | "\${CALLERID(num)}" = "+18005550199" | \${LEN(\${CALLERID(num)})} < 7 | "\${CALLERID(num)}" = "\${TARGET_NUM}" | "\${CALLERID(num)}" = "\${CALL_DEST}"]]?Set(CALLERID(num)=))\n`;
-  dialplanContent += ` same => n,NoOp(=== [OUTBOUND CARRIER] CallerID asignado directamente por el proveedor SIP (num=\${CALLERID(num)}) ===)\n`;
+  dialplanContent += ` same => n,ExecIf($["\${ARG4}" = "1" & $["\${ARG2}" = "" | \${REGEX("^[+]?[0-9]{7,}$" \${ARG2})} = 0] & $["\${CALLERID(num)}" = "18005550199" | "\${CALLERID(num)}" = "+18005550199" | \${LEN(\${CALLERID(num)})} < 7 | "\${CALLERID(num)}" = "\${TARGET_NUM}" | "\${CALLERID(num)}" = "\${CALL_DEST}"]]?Set(CALLERID(num)=))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${ARG4}" != "1" & $["\${CALLERID(num)}" = "" | "\${CALLERID(num)}" = "18005550199" | "\${CALLERID(num)}" = "+18005550199" | "\${CALLERID(num)}" = "\${TARGET_NUM}" | "\${CALLERID(num)}" = "\${CALL_DEST}"]]?Set(CALLERID(num)=\${IF($["\${ARG5}" != ""]?\${ARG5}:1001)}))\n`;
+  dialplanContent += ` same => n,NoOp(=== [OUTBOUND CARRIER] CallerID asignado directamente por el proveedor SIP (num=\${CALLERID(num)} | fromUser=\${ARG4}) ===)\n`;
   dialplanContent += ` same => n,Return()\n\n`;
 
   dialplanContent += `[sub-pjsip-headers]\n`;
@@ -4556,12 +4559,17 @@ export function generateCleanDialplanConf(
     const cPrefixRaw = (c.techPrefix !== undefined && c.techPrefix !== null) ? String(c.techPrefix).trim().replace(/[^0-9+*#]/g, '') : '';
     const isStandardNanp11 = patternLower === '_1xxxxxxxxxx' || patternLower === '_1nxxnxxxxxx' || patternLower === '11_digits' || patternLower === '11';
     const isStandardNanp10 = patternLower === '_xxxxxxxxxx' || patternLower === '_nxxnxxxxxx' || patternLower === '10_digits' || patternLower === '10';
-    const patternLeadMatch = (!cPrefixRaw && !isStandardNanp11 && !isStandardNanp10) ? patternRaw.match(/^_(\d+)[XN]/) : null;
-    const effectivePrefix = cPrefixRaw || (patternLeadMatch ? patternLeadMatch[1] : '');
+    const prefixedNanp11Match = (!cPrefixRaw && !isStandardNanp11 && !isStandardNanp10 && !patternLower.includes('011'))
+      ? patternRaw.match(/^_(\d+)1[XN]{9,}/i)
+      : null;
+    const patternLeadMatch = (!cPrefixRaw && !isStandardNanp11 && !isStandardNanp10 && !prefixedNanp11Match)
+      ? patternRaw.match(/^_(\d+)[XN.]/)
+      : null;
+    const effectivePrefix = cPrefixRaw || (prefixedNanp11Match ? prefixedNanp11Match[1] : (patternLeadMatch ? patternLeadMatch[1] : ''));
     let fmt = ` same => n,Set(CARRIER_DIAL_NUM=\${DIAL_NUM})\n`;
     if (isStandardNanp10) {
       fmt += ` same => n,ExecIf($[\${LEN(\${CARRIER_DIAL_NUM})} = 11 & "\${CARRIER_DIAL_NUM:0:1}" = "1"]?Set(CARRIER_DIAL_NUM=\${CARRIER_DIAL_NUM:1}))\n`;
-    } else if (isStandardNanp11) {
+    } else if (isStandardNanp11 || prefixedNanp11Match) {
       fmt += ` same => n,ExecIf($[\${LEN(\${CARRIER_DIAL_NUM})} = 10 & \${REGEX("^[2-9]" \${CARRIER_DIAL_NUM})} = 1]?Set(CARRIER_DIAL_NUM=1\${CARRIER_DIAL_NUM}))\n`;
     } else if (patternLower.includes('011')) {
       fmt += ` same => n,ExecIf($["\${CARRIER_DIAL_NUM:0:3}" != "011"]?Set(CARRIER_DIAL_NUM=011\${CARRIER_DIAL_NUM}))\n`;
@@ -4603,12 +4611,12 @@ export function generateCleanDialplanConf(
       const tEnd = Number(tenant.extensionEnd);
       if (isNaN(tStart) || isNaN(tEnd) || tEnd < tStart) continue;
       if (tenant.id) {
-        block += ` same => n,ExecIf($["\${TENANT_ID}" = "" & \${REGEX("^[0-9]+$" \${CALLING_USER_CHAN})} = 1 & \${CALLING_USER_CHAN} >= ${tStart} & \${CALLING_USER_CHAN} <= ${tEnd}]?Set(__TENANT_ID=${tenant.id}))\n`;
+        block += ` same => n,ExecIf($["\${TENANT_ID}" = "" & \${REGEX("^[0-9]+$" \${CALLING_USER_CHAN})} = 1 & 0\${FILTER(0-9,\${CALLING_USER_CHAN})} >= ${tStart} & 0\${FILTER(0-9,\${CALLING_USER_CHAN})} <= ${tEnd}]?Set(__TENANT_ID=${tenant.id}))\n`;
       }
       if (!tenant.carrierId || tenant.carrierId === 'auto' || tenant.carrierId === 'pool') continue;
       const tCarrierSlug = resolveCarrierNameByRef(tenant.carrierId, carriersList, true);
       if (tCarrierSlug && tCarrierSlug !== 'auto' && tCarrierSlug !== 'pool') {
-        block += ` same => n,ExecIf($["\${ASSIGNED_CARRIER}" = "" & \${REGEX("^[0-9]+$" \${CALLING_USER_CHAN})} = 1 & \${CALLING_USER_CHAN} >= ${tStart} & \${CALLING_USER_CHAN} <= ${tEnd}]?Set(ASSIGNED_CARRIER=${tCarrierSlug}))\n`;
+        block += ` same => n,ExecIf($["\${ASSIGNED_CARRIER}" = "" & \${REGEX("^[0-9]+$" \${CALLING_USER_CHAN})} = 1 & 0\${FILTER(0-9,\${CALLING_USER_CHAN})} >= ${tStart} & 0\${FILTER(0-9,\${CALLING_USER_CHAN})} <= ${tEnd}]?Set(ASSIGNED_CARRIER=${tCarrierSlug}))\n`;
       }
     }
     block += ` same => n(skip_channel_carrier_infer_${tag}),NoOp()\n`;
@@ -4644,28 +4652,25 @@ export function generateCleanDialplanConf(
       const isIpAuth = c.authType === 'ip_auth' || !String(c.secret || '').trim();
       const rawOutCid = String(c.outboundCallerId || '').trim();
       const cOutCid = (rawOutCid && !rawOutCid.includes('5550199') && !/asignado/i.test(rawOutCid)) ? rawOutCid.replace(/[^0-9+]/g, '') : '';
-      const numericFromUser = /^\+?[0-9]{7,}$/.test(String(c.fromuser || '').trim()) ? String(c.fromuser || '').trim() : '';
+      const cleanFromUser = String(c.fromuser || '').replace(/[\r\n;]/g, '').trim();
+      const numericFromUser = /^\+?[0-9]{7,}$/.test(cleanFromUser) ? cleanFromUser : '';
       const rawOutArg2 = cOutCid ? String(c.outboundCallerName || c.outboundCallerIdName || '').trim() : numericFromUser;
       const cOutArg2 = rawOutArg2.replace(/[^a-zA-Z0-9_\-. ]/g, '').trim();
       const safeFlags = String(c.dialFlags || '').replace(/[^TtKk]/g, '');
       const primaryDialTarget = `PJSIP/${epName}/sip:\${CARRIER_DIAL_NUM}@${cHost}:${cPort}`;
-      const fallbackDialTarget = `PJSIP/\${CARRIER_DIAL_NUM}@${epName}`;
 
-      const endpointHasPai = Boolean(cOutCid || c.sendrpid === 'yes' || isIpAuth);
-      const paiHostArg = endpointHasPai ? '' : cHost;
+      const endpointHasPai = Boolean(cOutCid && c.sendrpid !== 'no');
+      const paiHostArg = (endpointHasPai || c.sendrpid === 'no') ? '' : cHost;
+      const hasFromUserFlag = (!isIpAuth || !!cleanFromUser) ? '1' : '0';
+      const fallbackFromUser = String(c.username || epName || '1001').replace(/[^a-zA-Z0-9_+\-.]/g, '').trim() || '1001';
 
       block += ` same => n,GotoIf($["\${TOLOWER(\${ASSIGNED_CARRIER})}" != "${cSlug}" & "\${TOLOWER(\${ASSIGNED_CARRIER})}" != "${epName}" & "\${ASSIGNED_CARRIER}" != "${cId}" & "\${ASSIGNED_CARRIER}" != "${c.name}"]?skip_dedicated_${cSlug}_${tag})\n`;
       block += generateCarrierFormattingLines(c);
       block += ` same => n,Set(EFF_OUT_CID=\${IF($["\${CALL_CID_NUM}" != ""]?\${CALL_CID_NUM}:\${IF($["\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}" != ""]?\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}:${cOutCid})})})\n`;
       block += ` same => n,ExecIf($["\${EFF_OUT_CID}" != ""]?Set(CALLERID(num)=\${EFF_OUT_CID}))\n`;
       block += ` same => n,NoOp(=== [OUTBOUND DEDICADO] Marcando por Troncal Exclusiva: ${epName} (${cHost}:${cPort}) a \${CARRIER_DIAL_NUM} | CID=\${IF($["\${EFF_OUT_CID}" != ""]?\${EFF_OUT_CID}:Asignado por Proveedor)} ===)\n`;
-      block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg})))\n`;
-      block += ` same => n,NoOp(=== Troncal Exclusiva ${epName} finalizo con DIALSTATUS=\${DIALSTATUS} HANGUPCAUSE=\${HANGUPCAUSE} ===)\n`;
-      block += ` same => n,GotoIf($["\${DIALSTATUS}" = "ANSWER" | "\${DIALSTATUS}" = "BUSY" | "\${DIALSTATUS}" = "CANCEL" | "\${DIALSTATUS}" = "NOANSWER"]?${labelEnd})\n`;
-      if (!isIpAuth) {
-        block += ` same => n,Dial(${fallbackDialTarget},25,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg})))\n`;
-      }
-      block += ` same => n,NoOp(=== [AISLAMIENTO ESTRICTO] Troncal exclusiva ${epName} finalizada (\${DIALSTATUS}) - NO conmuta a troncales de otros Call Centers ===)\n`;
+      block += ` same => n,Dial(${primaryDialTarget},35,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg}^${hasFromUserFlag}^${fallbackFromUser})))\n`;
+      block += ` same => n,NoOp(=== [AISLAMIENTO ESTRICTO] Troncal exclusiva ${epName} finalizada (DIALSTATUS=\${DIALSTATUS} HANGUPCAUSE=\${HANGUPCAUSE}) - NO conmuta a troncales de otros Call Centers ===)\n`;
       block += ` same => n,Goto(${labelEnd})\n`;
       block += ` same => n(skip_dedicated_${cSlug}_${tag}),NoOp()\n`;
     });
@@ -4687,12 +4692,12 @@ export function generateCleanDialplanConf(
       const isIpAuth = c.authType === 'ip_auth' || !String(c.secret || '').trim();
       const rawOutCid = String(c.outboundCallerId || '').trim();
       const cOutCid = (rawOutCid && !rawOutCid.includes('5550199') && !/asignado/i.test(rawOutCid)) ? rawOutCid.replace(/[^0-9+]/g, '') : '';
-      const numericFromUser = /^\+?[0-9]{7,}$/.test(String(c.fromuser || '').trim()) ? String(c.fromuser || '').trim() : '';
+      const cleanFromUser = String(c.fromuser || '').replace(/[\r\n;]/g, '').trim();
+      const numericFromUser = /^\+?[0-9]{7,}$/.test(cleanFromUser) ? cleanFromUser : '';
       const rawOutArg2 = cOutCid ? String(c.outboundCallerName || c.outboundCallerIdName || '').trim() : numericFromUser;
       const cOutArg2 = rawOutArg2.replace(/[^a-zA-Z0-9_\-. ]/g, '').trim();
       const safeFlags = String(c.dialFlags || '').replace(/[^TtKk]/g, '');
       const primaryDialTarget = `PJSIP/${epName}/sip:\${CARRIER_DIAL_NUM}@${cHost}:${cPort}`;
-      const fallbackDialTarget = `PJSIP/\${CARRIER_DIAL_NUM}@${epName}`;
 
       if (!isFirst) {
         block += ` same => n(${labelNext}),NoOp(=== [FAILOVER] Conmutando llamada a Troncal ${idx + 1}/${enabledCarriers.length}: ${epName} (${cHost}:${cPort}) ===)\n`;
@@ -4700,19 +4705,17 @@ export function generateCleanDialplanConf(
         block += ` same => n,NoOp(=== [OUTBOUND POOL] Intentando llamada por Troncal Primaria: ${epName} (${cHost}:${cPort}) a \${DIAL_NUM} ===)\n`;
       }
 
-      const endpointHasPai = Boolean(cOutCid || c.sendrpid === 'yes' || isIpAuth);
-      const paiHostArg = endpointHasPai ? '' : cHost;
+      const endpointHasPai = Boolean(cOutCid && c.sendrpid !== 'no');
+      const paiHostArg = (endpointHasPai || c.sendrpid === 'no') ? '' : cHost;
+      const hasFromUserFlag = (!isIpAuth || !!cleanFromUser) ? '1' : '0';
+      const fallbackFromUser = String(c.username || epName || '1001').replace(/[^a-zA-Z0-9_+\-.]/g, '').trim() || '1001';
 
       block += generateCarrierFormattingLines(c);
       block += ` same => n,Set(EFF_OUT_CID=\${IF($["\${CALL_CID_NUM}" != ""]?\${CALL_CID_NUM}:\${IF($["\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}" != ""]?\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}:${cOutCid})})})\n`;
       block += ` same => n,ExecIf($["\${EFF_OUT_CID}" != ""]?Set(CALLERID(num)=\${EFF_OUT_CID}))\n`;
-      block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg})))\n`;
+      block += ` same => n,Dial(${primaryDialTarget},30,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg}^${hasFromUserFlag}^${fallbackFromUser})))\n`;
       block += ` same => n,NoOp(=== Troncal ${epName} finalizo con DIALSTATUS=\${DIALSTATUS} HANGUPCAUSE=\${HANGUPCAUSE} ===)\n`;
       block += ` same => n,GotoIf($["\${DIALSTATUS}" = "ANSWER" | "\${DIALSTATUS}" = "BUSY" | "\${DIALSTATUS}" = "CANCEL" | "\${DIALSTATUS}" = "NOANSWER"]?${labelEnd})\n`;
-      if (!isIpAuth) {
-        block += ` same => n,Dial(${fallbackDialTarget},25,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg})))\n`;
-        block += ` same => n,GotoIf($["\${DIALSTATUS}" = "ANSWER" | "\${DIALSTATUS}" = "BUSY" | "\${DIALSTATUS}" = "CANCEL" | "\${DIALSTATUS}" = "NOANSWER"]?${labelEnd})\n`;
-      }
     });
 
     block += ` same => n(${labelEnd}),NoOp(=== [CALL END] Destino: ${destVar} | DIALSTATUS=\${DIALSTATUS} | HANGUPCAUSE=\${HANGUPCAUSE} ===)\n`;
@@ -6312,9 +6315,14 @@ async function autoRepairAsteriskPjsipOnStartup() {
       await writeAsteriskConfigFile(pjsipPath, cleanPjsip);
       if (hasLocalAsterisk) {
         const bin = getAsteriskBinary();
+        const startupSlugMap = buildCarrierEndpointSlugMap(storedExts, storedCarriers, storedUsers);
         const regCmds = storedCarriers
-          .filter((c: any) => c && c.name && c.enabled !== false && c.status !== 'disabled' && c.authType !== 'ip_auth' && c.secret)
-          .map((c: any) => `"${bin}" -rx "pjsip send register reg_${String(c.name).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_')}"`)
+          .map((c: any, idx: number) => {
+            if (!c || !c.name || c.enabled === false || c.status === 'disabled' || c.authType === 'ip_auth' || !c.secret) return '';
+            const epSlug = startupSlugMap.get(String(c.id || c.name || idx)) || String(c.name).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+            return `"${bin}" -rx "pjsip send register reg_${epSlug}"`;
+          })
+          .filter(Boolean)
           .join('; ');
         exec(`"${bin}" -rx "pjsip reload"${regCmds ? ` && ${regCmds}` : ''}`, () => {});
       } else {
@@ -7583,9 +7591,14 @@ app.post('/api/asterisk/sync/extensions', async (req, res) => {
 
         // Re-trigger outbound SIP registration immediately after PJSIP reload
         if (!reloadError && pjsipChanged) {
+          const syncRegSlugMap = buildCarrierEndpointSlugMap(persistedExtensions, validCarriers, usersToInclude);
           const regReloadCmds = validCarriers
-            .filter((c: any) => c && c.name && c.enabled !== false && c.status !== 'disabled' && c.authType !== 'ip_auth' && c.secret)
-            .map((c: any) => `"${bin}" -rx "pjsip send register reg_${String(c.name).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_')}"`)
+            .map((c: any, idx: number) => {
+              if (!c || !c.name || c.enabled === false || c.status === 'disabled' || c.authType === 'ip_auth' || !c.secret) return '';
+              const epSlug = syncRegSlugMap.get(String(c.id || c.name || idx)) || String(c.name).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+              return `"${bin}" -rx "pjsip send register reg_${epSlug}"`;
+            })
+            .filter(Boolean)
             .join('; ');
           if (regReloadCmds) {
             exec(regReloadCmds, () => {});
@@ -8225,10 +8238,11 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
 
     // Caller ID assigned by carrier config or explicit request (if >= 7 digits); otherwise let SIP provider assign natively
     const carrierExplicitCid = resolvedCarrierObj?.outboundCallerId && !String(resolvedCarrierObj.outboundCallerId).includes('5550199') && !/asignado/i.test(String(resolvedCarrierObj.outboundCallerId))
-      ? String(resolvedCarrierObj.outboundCallerId).trim()
+      ? String(resolvedCarrierObj.outboundCallerId).replace(/[^0-9+]/g, '').trim()
       : '';
-    const reqExplicitCid = (effectiveCidNum && effectiveCidNum.replace(/[^0-9]/g, '').length >= 7)
-      ? effectiveCidNum
+    const cleanedReqCid = String(effectiveCidNum || '').replace(/[^0-9+]/g, '').trim();
+    const reqExplicitCid = (cleanedReqCid && cleanedReqCid.replace(/[^0-9]/g, '').length >= 7)
+      ? cleanedReqCid
       : '';
     if (carrierExplicitCid) {
       effectiveCidNum = carrierExplicitCid;
@@ -8395,28 +8409,41 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       const reloadNeeded: string[] = [];
 
       if (hasLocalAsterisk || fs.existsSync('/etc/asterisk')) {
+        const normalizePjsipDiff = (txt: string) => txt.replace(/^; Fecha:.*$/gm, '').trim();
+        const normalizeDialplanDiff = (txt: string) => txt.replace(/^; (?:Generado|Fecha).*$/gm, '').trim();
         const curPjsip = fs.existsSync(pjsipPath) ? fs.readFileSync(pjsipPath, 'utf8') : '';
+        const fixedPjsip = generateCleanPjsipConf(activeExts, activeCarriers, activeUsersList);
         const missingTrunkInPjsip = activePool.some((c: any, idx: number) => {
           const epSlug = slugMap.get(String(c.id || c.name || idx)) || String(c.name || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
           return epSlug && !curPjsip.includes(`[${epSlug}]`);
         });
-        if (!curPjsip || (!curPjsip.includes('type = transport') && !curPjsip.includes('type=transport')) || curPjsip.includes('1001-aor') || missingTrunkInPjsip) {
-          const fixedPjsip = generateCleanPjsipConf(activeExts, activeCarriers, activeUsersList);
+        const pjsipDrifted = normalizePjsipDiff(curPjsip) !== normalizePjsipDiff(fixedPjsip);
+        if (!curPjsip || (!curPjsip.includes('type = transport') && !curPjsip.includes('type=transport')) || curPjsip.includes('1001-aor') || missingTrunkInPjsip || pjsipDrifted) {
           await writeAsteriskConfigFile(pjsipPath, fixedPjsip);
           await writeAsteriskConfigFile(path.join(process.cwd(), 'pjsip.conf'), fixedPjsip);
+          lastGeneratedPjsip = fixedPjsip;
           reloadNeeded.push('pjsip reload');
         }
 
         const curDialplan = fs.existsSync(dialplanPath) ? fs.readFileSync(dialplanPath, 'utf8') : '';
+        const extractGlobalAudio = (key: string) => curDialplan.match(new RegExp(`^${key}=(.*)$`, 'm'))?.[1]?.trim() || undefined;
+        const fixedDialplan = generateCleanDialplanConf(activeCarriers, undefined, {
+          audioIntro: extractGlobalAudio('GLOBAL_DEFAULT_INTRO'),
+          audioPrompt: extractGlobalAudio('GLOBAL_DEFAULT_PROMPT'),
+          audioWait: extractGlobalAudio('GLOBAL_DEFAULT_WAIT'),
+          audioSuccess: extractGlobalAudio('GLOBAL_DEFAULT_SUCCESS'),
+          audioAgent: extractGlobalAudio('GLOBAL_DEFAULT_AGENT'),
+        }, activeExts);
         const missingTrunkInDialplan = activePool.some((c: any, idx: number) => {
           const cSlug = String(c.name || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
           const epSlug = slugMap.get(String(c.id || c.name || idx)) || cSlug;
           return (cSlug && !curDialplan.includes(`skip_dedicated_${cSlug}_`)) || (epSlug && !curDialplan.includes(epSlug));
         });
-        if (!curDialplan || !curDialplan.includes('sub-pjsip-outbound') || !curDialplan.includes('FROM_WEB') || missingTrunkInDialplan) {
-          const fixedDialplan = generateCleanDialplanConf(activeCarriers, undefined, {}, activeExts);
+        const dialplanDrifted = normalizeDialplanDiff(curDialplan) !== normalizeDialplanDiff(fixedDialplan);
+        if (!curDialplan || !curDialplan.includes('sub-pjsip-outbound') || !curDialplan.includes('FROM_WEB') || missingTrunkInDialplan || dialplanDrifted) {
           await writeAsteriskConfigFile(dialplanPath, fixedDialplan);
           await writeAsteriskConfigFile(path.join(process.cwd(), 'extensions.conf'), fixedDialplan);
+          lastGeneratedDialplan = fixedDialplan;
           reloadNeeded.push('dialplan reload');
         }
 
@@ -8429,6 +8456,19 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
               resolve();
             });
           });
+          if (reloadNeeded.includes('pjsip reload')) {
+            const regCmds = activeCarriers
+              .map((c: any, idx: number) => {
+                if (!c || !c.name || c.enabled === false || c.status === 'disabled' || c.authType === 'ip_auth' || !c.secret) return '';
+                const epSlug = slugMap.get(String(c.id || c.name || idx)) || String(c.name).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+                return `"${bin}" -rx "pjsip send register reg_${epSlug}"`;
+              })
+              .filter(Boolean)
+              .join('; ');
+            if (regCmds) {
+              exec(regCmds, () => {});
+            }
+          }
           cachedPjsipEndpoints = null;
           invalidateCliCache();
         }
