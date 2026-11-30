@@ -4002,7 +4002,7 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
         ? 'transport-udp-5060'
         : carrier.transport === 'transport-udp'
         ? 'transport-udp'
-        : (isRegTrunk ? 'transport-udp' : (activePort !== 5060 && cPort !== activePort ? 'transport-udp-5060' : 'transport-udp'));
+        : (activePort !== 5060 && cPort !== activePort ? 'transport-udp-5060' : 'transport-udp');
 
       pjsipContent += `; --- CARRIER: ${cName} (${cHost}:${cPort}) [${isRegTrunk ? 'REGISTRATION' : 'IP_AUTH'}] ---\n`;
 
