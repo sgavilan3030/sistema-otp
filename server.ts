@@ -6275,7 +6275,8 @@ async function autoRepairAsteriskPjsipOnStartup() {
         content.includes('[1001]\ntype=auth') ||
         content.includes('[1001]\r\ntype = auth') ||
         content.includes('[1002]\ntype = auth') ||
-        content.includes('moh_interpret')
+        content.includes('moh_interpret') ||
+        /^\s*external_signaling_address\s*=\s*[^:\s]+:\d+/m.test(content)
       ) {
         console.log('[PJSIP-REPAIR] Se detectaron secciones desactualizadas o parámetros inválidos en /etc/asterisk/pjsip.conf. Reparando...');
         needsRepair = true;
@@ -7673,10 +7674,7 @@ app.post('/api/asterisk/sync/extensions', async (req, res) => {
 
     // If restart requested or if socket re-bind is required for new transport port
     if (req.body.restartAsterisk && hasLocalAsterisk) {
-      const bin = getAsteriskBinary();
-      exec(`"${bin}" -rx "core restart now"`, (err) => {
-        if (err) exec('systemctl restart asterisk', () => {});
-      });
+      restartOrEnsureAsteriskRunning(true);
     }
 
     if (!hasLocalAsterisk && remoteSyncWarning) {
@@ -7702,21 +7700,77 @@ app.post('/api/asterisk/sync/extensions', async (req, res) => {
   }
 });
 
+let asteriskRestartInProgress = false;
+function restartOrEnsureAsteriskRunning(restartIfAlive = true) {
+  if (!hasLocalAsterisk || asteriskRestartInProgress) return;
+  asteriskRestartInProgress = true;
+  const bin = getAsteriskBinary();
+
+  const ensureRunDirAndStart = () => {
+    const startCmd = [
+      'mkdir -p /var/run/asterisk /var/log/asterisk',
+      'chmod 775 /var/run/asterisk /var/log/asterisk 2>/dev/null || true',
+      'if id -u asterisk >/dev/null 2>&1; then chown -R asterisk:asterisk /var/run/asterisk /var/log/asterisk /etc/asterisk 2>/dev/null || true; fi',
+      'if ! pgrep -x asterisk >/dev/null 2>&1; then rm -f /var/run/asterisk/asterisk.ctl /var/run/asterisk/asterisk.pid 2>/dev/null || true; fi',
+      `if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q "^asterisk\\.service"; then systemctl start asterisk || true; fi`,
+      `if ! pgrep -x asterisk >/dev/null 2>&1; then if command -v safe_asterisk >/dev/null 2>&1; then safe_asterisk || true; else "${bin}" || true; fi; fi`
+    ].join('; ');
+    exec(startCmd, { timeout: 15000 }, (err, _out, stderr) => {
+      asteriskRestartInProgress = false;
+      if (err) {
+        console.warn('[ASTERISK-RECOVERY] Aviso al iniciar Asterisk:', stderr || err.message);
+      } else {
+        console.log('[ASTERISK-RECOVERY] ✓ Verificación de arranque de Asterisk ejecutada.');
+      }
+    });
+  };
+
+  exec(`"${bin}" -rx "core show uptime"`, { timeout: 3000 }, (aliveErr) => {
+    if (aliveErr || !fs.existsSync('/var/run/asterisk/asterisk.ctl')) {
+      console.log('[ASTERISK-RECOVERY] Asterisk detenido (/var/run/asterisk/asterisk.ctl ausente). Iniciando servicio...');
+      ensureRunDirAndStart();
+      return;
+    }
+    if (!restartIfAlive) {
+      asteriskRestartInProgress = false;
+      return;
+    }
+    exec(
+      `if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet asterisk 2>/dev/null; then systemctl restart asterisk; else "${bin}" -rx "core restart now"; fi`,
+      { timeout: 12000 },
+      (restartErr) => {
+        if (restartErr) {
+          ensureRunDirAndStart();
+          return;
+        }
+        // core restart now exits 0 cleanly without auto-respawning when not supervised by systemd/safe_asterisk
+        setTimeout(() => {
+          exec(`"${bin}" -rx "core show uptime"`, { timeout: 3000 }, (verifyErr) => {
+            if (verifyErr || !fs.existsSync('/var/run/asterisk/asterisk.ctl')) {
+              console.warn('[ASTERISK-RECOVERY] Asterisk salió tras core restart now y no reapareció; levantando demonio...');
+              ensureRunDirAndStart();
+            } else {
+              asteriskRestartInProgress = false;
+              console.log('[ASTERISK-RECOVERY] ✓ Asterisk reiniciado y activo en /var/run/asterisk/asterisk.ctl.');
+            }
+          });
+        }, 2500);
+      }
+    );
+  });
+}
+
 // Endpoint to cleanly restart Asterisk to bind new ports (e.g. 47923)
 app.post('/api/asterisk/restart', requireGlobalAdmin, async (req, res) => {
   try {
     if (hasLocalAsterisk) {
-      exec('asterisk -rx "core restart now"', (err, stdout, stderr) => {
-        if (err) {
-          exec('systemctl restart asterisk', () => {});
-        }
-      });
+      restartOrEnsureAsteriskRunning(true);
     } else {
       executeAsteriskCommand('core restart now').catch(() => {});
     }
     res.json({
       success: true,
-      message: 'Comando "core restart now" enviado a Asterisk. El servicio se reiniciará en menos de 1 segundo aplicando el nuevo puerto de transporte.'
+      message: 'Reinicio seguro de Asterisk iniciado (se verifica automáticamente que /var/run/asterisk/asterisk.ctl vuelva a estar activo).'
     });
   } catch (e: any) {
     res.status(500).json({ success: false, error: e.message });
@@ -15533,6 +15587,9 @@ async function startServer() {
     // Auto-verify and repair Asterisk PJSIP configuration for extensions 1001 & 1002
     try {
       autoRepairAsteriskPjsipOnStartup();
+      if (!fs.existsSync('/var/run/asterisk/asterisk.ctl')) {
+        restartOrEnsureAsteriskRunning(false);
+      }
     } catch (e: any) {
       console.warn('Initial PJSIP check warning:', e.message);
     }

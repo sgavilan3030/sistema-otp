@@ -87,10 +87,12 @@ echo "=== [4/6] Compilando frontend (Vite) y backend (esbuild) en dist/ ==="
 npm run build
 
 echo "=== [5/6] Sincronizando configuracion pura Asterisk 20 y Audios ==="
-mkdir -p /etc/asterisk
-mkdir -p /var/spool/asterisk/outgoing
+mkdir -p /etc/asterisk /var/run/asterisk /var/log/asterisk /var/spool/asterisk/outgoing /var/spool/asterisk/monitor
+chmod 775 /var/run/asterisk /var/log/asterisk /var/spool/asterisk/monitor 2>/dev/null || true
 chmod 750 /var/spool/asterisk/outgoing 2>/dev/null || true
-chown -R asterisk:asterisk /var/spool/asterisk/outgoing 2>/dev/null || true
+if id -u asterisk >/dev/null 2>&1; then
+  chown -R asterisk:asterisk /var/run/asterisk /var/log/asterisk /var/spool/asterisk /etc/asterisk 2>/dev/null || true
+fi
 
 # Detectar IP pública real del VPS para NAT y RTP bidireccional
 PUBLIC_IP=$(curl -s -m 3 https://api.ipify.org || curl -s -m 3 https://ifconfig.me || curl -s -m 3 https://icanhazip.com || hostname -I | awk '{print $1}')
@@ -106,8 +108,14 @@ fi
 [ -f extensions.conf ] && cp -f extensions.conf /etc/asterisk/extensions.conf || true
 if [ -f pjsip.conf ]; then
   cp -f pjsip.conf /etc/asterisk/pjsip.conf
+  # Limpiar cualquier puerto (:47923) previo en external_signaling_address (Asterisk 20 solo admite IP/host)
+  sed -i -E 's/^(external_signaling_address[[:space:]]*=[[:space:]]*[^:[:space:]]+):[0-9]+/\1/' /etc/asterisk/pjsip.conf 2>/dev/null || true
   if [ -n "$PUBLIC_IP" ] && ! grep -q "external_media_address" /etc/asterisk/pjsip.conf; then
-    sed -i "/bind = 0.0.0.0:47923/a local_net = 127.0.0.0/8\nlocal_net = 10.0.0.0/8\nlocal_net = 172.16.0.0/12\nlocal_net = 192.168.0.0/16\nexternal_media_address = $PUBLIC_IP\nexternal_signaling_address = $PUBLIC_IP:47923" /etc/asterisk/pjsip.conf
+    if grep -q "local_net" /etc/asterisk/pjsip.conf; then
+      sed -i "/^bind = 0\.0\.0\.0:/a external_media_address = $PUBLIC_IP\nexternal_signaling_address = $PUBLIC_IP" /etc/asterisk/pjsip.conf
+    else
+      sed -i "/^bind = 0\.0\.0\.0:/a local_net = 127.0.0.0/8\nlocal_net = 10.0.0.0/8\nlocal_net = 172.16.0.0/12\nlocal_net = 192.168.0.0/16\nexternal_media_address = $PUBLIC_IP\nexternal_signaling_address = $PUBLIC_IP" /etc/asterisk/pjsip.conf
+    fi
   fi
 fi
 
@@ -127,20 +135,24 @@ fi
 chmod -R 775 /var/lib/asterisk/sounds /usr/share/asterisk/sounds 2>/dev/null || true
 chown -R asterisk:asterisk /var/lib/asterisk/sounds /usr/share/asterisk/sounds 2>/dev/null || true
 
-# Recargar Asterisk y módulo de timing de alta precisión
+# Recargar Asterisk y módulo de timing de alta precisión si ya está activo
 echo "Recargando Asterisk Timing, PJSIP, RTP, Dialplan y Manager..."
-asterisk -rx "module load res_timing_timerfd.so" 2>/dev/null || true
-asterisk -rx "module reload res_rtp_asterisk.so" 2>/dev/null || true
-asterisk -rx "module reload app_amd.so" 2>/dev/null || true
-asterisk -rx "core reload" 2>/dev/null || true
-asterisk -rx "pjsip reload" 2>/dev/null || true
-asterisk -rx "dialplan reload" 2>/dev/null || true
-asterisk -rx "manager reload" 2>/dev/null || true
-asterisk -rx "pjsip send register reg_televoxin" 2>/dev/null || true
-asterisk -rx "pjsip send register reg_televox" 2>/dev/null || true
-asterisk -rx "pjsip send register reg_ghost" 2>/dev/null || true
-echo "Estado de registros SIP con el proveedor:"
-asterisk -rx "pjsip show registrations" 2>/dev/null || true
+if asterisk -rx "core show uptime" >/dev/null 2>&1; then
+  asterisk -rx "module load res_timing_timerfd.so" 2>/dev/null || true
+  asterisk -rx "module reload res_rtp_asterisk.so" 2>/dev/null || true
+  asterisk -rx "module reload app_amd.so" 2>/dev/null || true
+  asterisk -rx "core reload" 2>/dev/null || true
+  asterisk -rx "pjsip reload" 2>/dev/null || true
+  asterisk -rx "dialplan reload" 2>/dev/null || true
+  asterisk -rx "manager reload" 2>/dev/null || true
+  asterisk -rx "pjsip send register reg_televoxin" 2>/dev/null || true
+  asterisk -rx "pjsip send register reg_televox" 2>/dev/null || true
+  asterisk -rx "pjsip send register reg_ghost" 2>/dev/null || true
+  echo "Estado de registros SIP con el proveedor:"
+  asterisk -rx "pjsip show registrations" 2>/dev/null || true
+else
+  echo "-> Aviso: Asterisk estaba detenido antes de iniciar el backend; se arrancará en el paso [6/6]."
+fi
 
 echo "=== [6/6] Reiniciando servicio de la aplicacion Node.js ==="
 # Garantizar que el puerto 3000 no quede bloqueado por procesos zombies, systemd duplicados o huérfanos
@@ -180,13 +192,34 @@ fi
 
 echo "Esperando 3s a que el backend regenere /etc/asterisk/pjsip.conf y verificando Asterisk..."
 sleep 3
+
+# Preparar /var/run/asterisk y limpiar socket huérfano si el proceso murió
+mkdir -p /var/run/asterisk /var/log/asterisk
+chmod 775 /var/run/asterisk /var/log/asterisk 2>/dev/null || true
+if id -u asterisk >/dev/null 2>&1; then
+  chown -R asterisk:asterisk /var/run/asterisk /var/log/asterisk /etc/asterisk 2>/dev/null || true
+fi
+if ! pgrep -x asterisk >/dev/null 2>&1; then
+  rm -f /var/run/asterisk/asterisk.ctl /var/run/asterisk/asterisk.pid 2>/dev/null || true
+fi
+
 if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q "^asterisk\.service"; then
-  systemctl restart asterisk 2>/dev/null || systemctl start asterisk 2>/dev/null || true
-elif ! pgrep -x asterisk >/dev/null 2>&1; then
-  safe_asterisk 2>/dev/null || /usr/sbin/asterisk 2>/dev/null || asterisk 2>/dev/null || true
-else
-  asterisk -rx "pjsip reload" 2>/dev/null || true
-  asterisk -rx "dialplan reload" 2>/dev/null || true
+  if pgrep -x asterisk >/dev/null 2>&1; then
+    systemctl restart asterisk || true
+  else
+    systemctl start asterisk || true
+  fi
+fi
+
+if ! pgrep -x asterisk >/dev/null 2>&1; then
+  echo "-> Iniciando demonio Asterisk directamente..."
+  if [ -x /usr/sbin/asterisk ]; then
+    /usr/sbin/asterisk || true
+  elif command -v safe_asterisk >/dev/null 2>&1; then
+    safe_asterisk || true
+  else
+    asterisk || true
+  fi
 fi
 
 for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
@@ -197,17 +230,34 @@ for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
 done
 
 if ! asterisk -rx "core show uptime" >/dev/null 2>&1; then
-  echo "-> Iniciando demonio Asterisk..."
-  systemctl start asterisk 2>/dev/null || /usr/sbin/asterisk 2>/dev/null || asterisk 2>/dev/null || true
+  echo "⚠ Asterisk aún no responde tras primer intento; limpiando socket y reintentando..."
+  rm -f /var/run/asterisk/asterisk.ctl /var/run/asterisk/asterisk.pid 2>/dev/null || true
+  if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q "^asterisk\.service"; then
+    systemctl start asterisk || true
+  fi
+  if ! pgrep -x asterisk >/dev/null 2>&1; then
+    /usr/sbin/asterisk || asterisk || true
+  fi
   sleep 3
 fi
 
-asterisk -rx "pjsip send register reg_televoxin" 2>/dev/null || true
-asterisk -rx "pjsip send register reg_televox" 2>/dev/null || true
-asterisk -rx "pjsip send register reg_ghost" 2>/dev/null || true
-echo "Estado final de registros y endpoints SIP:"
-asterisk -rx "pjsip show registrations" 2>/dev/null || true
-asterisk -rx "pjsip show endpoints" 2>/dev/null | grep -E "Endpoint:|televox|ghost|1001" | head -n 20 || true
+if asterisk -rx "core show uptime" >/dev/null 2>&1; then
+  echo "✓ Asterisk activo y conectado en /var/run/asterisk/asterisk.ctl"
+  asterisk -rx "pjsip reload" 2>/dev/null || true
+  asterisk -rx "dialplan reload" 2>/dev/null || true
+  asterisk -rx "pjsip send register reg_televoxin" 2>/dev/null || true
+  asterisk -rx "pjsip send register reg_televox" 2>/dev/null || true
+  asterisk -rx "pjsip send register reg_ghost" 2>/dev/null || true
+  echo "Estado final de registros y endpoints SIP:"
+  asterisk -rx "pjsip show registrations" 2>/dev/null || true
+  asterisk -rx "pjsip show endpoints" 2>/dev/null | grep -E "Endpoint:|televox|ghost|1001" | head -n 20 || true
+else
+  echo "✗ ERROR: Asterisk no pudo levantar /var/run/asterisk/asterisk.ctl."
+  ls -la /var/run/asterisk 2>/dev/null || true
+  pgrep -a asterisk 2>/dev/null || echo "No hay procesos asterisk corriendo."
+  [ -f /var/log/asterisk/messages ] && tail -n 20 /var/log/asterisk/messages || true
+  command -v journalctl >/dev/null 2>&1 && journalctl -u asterisk -n 20 --no-pager 2>/dev/null || true
+fi
 
 echo ""
 echo "=========================================================="
