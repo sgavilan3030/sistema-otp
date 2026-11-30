@@ -91,12 +91,25 @@ mkdir -p /etc/asterisk /var/run/asterisk /var/log/asterisk /var/spool/asterisk/o
 chmod 775 /var/run/asterisk /var/log/asterisk /var/spool/asterisk/monitor 2>/dev/null || true
 chmod 750 /var/spool/asterisk/outgoing 2>/dev/null || true
 if id -u asterisk >/dev/null 2>&1; then
-  chown -R asterisk:asterisk /var/run/asterisk /var/log/asterisk /var/spool/asterisk /etc/asterisk 2>/dev/null || true
+  chown -R asterisk:asterisk /var/run/asterisk /var/log/asterisk /var/lib/asterisk /var/spool/asterisk /etc/asterisk 2>/dev/null || true
 fi
 
-# Detectar IP pública real del VPS para NAT y RTP bidireccional
-PUBLIC_IP=$(curl -s -m 3 https://api.ipify.org || curl -s -m 3 https://ifconfig.me || curl -s -m 3 https://icanhazip.com || hostname -I | awk '{print $1}')
-echo "-> IP Pública del VPS para RTP/NAT: $PUBLIC_IP"
+# Detectar IP pública real del VPS para NAT y RTP bidireccional (validando IPv4 estricta)
+PUBLIC_IP=""
+for ip_url in "https://api.ipify.org" "https://ifconfig.me/ip" "https://icanhazip.com" "https://checkip.amazonaws.com"; do
+  CANDIDATE_IP=$(curl -s -m 3 "$ip_url" 2>/dev/null | tr -d '[:space:]')
+  if [[ "$CANDIDATE_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+    PUBLIC_IP="$CANDIDATE_IP"
+    break
+  fi
+done
+if [ -z "$PUBLIC_IP" ]; then
+  CANDIDATE_IP=$(hostname -I 2>/dev/null | awk '{print $1}' | tr -d '[:space:]')
+  if [[ "$CANDIDATE_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && [[ ! "$CANDIDATE_IP" =~ ^(10\.|127\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) ]]; then
+    PUBLIC_IP="$CANDIDATE_IP"
+  fi
+fi
+echo "-> IP Pública del VPS para RTP/NAT: ${PUBLIC_IP:-'(se autodetectará desde Node.js)'}"
 
 # Copiar configuraciones locales si existen (manager.conf solo en 127.0.0.1 y sin secreto débil)
 [ -f rtp.conf ] && cp -f rtp.conf /etc/asterisk/rtp.conf || true
@@ -193,26 +206,34 @@ fi
 echo "Esperando 3s a que el backend regenere /etc/asterisk/pjsip.conf y verificando Asterisk..."
 sleep 3
 
-# Preparar /var/run/asterisk y limpiar socket huérfano si el proceso murió
+# Preparar /var/run/asterisk y garantizar UN SOLO proceso limpio de Asterisk (evita conflictos de puertos 47923/5060 y astdb bloqueado)
 mkdir -p /var/run/asterisk /var/log/asterisk
 chmod 775 /var/run/asterisk /var/log/asterisk 2>/dev/null || true
 if id -u asterisk >/dev/null 2>&1; then
-  chown -R asterisk:asterisk /var/run/asterisk /var/log/asterisk /etc/asterisk 2>/dev/null || true
+  chown -R asterisk:asterisk /var/run/asterisk /var/log/asterisk /var/lib/asterisk /var/spool/asterisk /etc/asterisk 2>/dev/null || true
 fi
-if ! pgrep -x asterisk >/dev/null 2>&1; then
+
+AST_COUNT=$(pgrep -xc asterisk 2>/dev/null || echo 0)
+HAS_UDP_TRANSPORT=$(asterisk -rx "pjsip show transports" 2>/dev/null | grep -c "transport-udp" || true)
+if [ "$AST_COUNT" -gt 1 ] || [ "$HAS_UDP_TRANSPORT" -eq 0 ] || ! asterisk -rx "core show uptime" >/dev/null 2>&1; then
+  echo "-> Limpiando procesos Asterisk duplicados o sin transport-udp (procesos activos: $AST_COUNT)..."
+  systemctl stop asterisk 2>/dev/null || true
+  pkill -15 -x asterisk 2>/dev/null || true
+  sleep 2
+  pkill -9 -x asterisk 2>/dev/null || true
   rm -f /var/run/asterisk/asterisk.ctl /var/run/asterisk/asterisk.pid 2>/dev/null || true
 fi
 
-if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q "^asterisk\.service"; then
-  if pgrep -x asterisk >/dev/null 2>&1; then
-    systemctl restart asterisk || true
-  else
+if ! pgrep -x asterisk >/dev/null 2>&1; then
+  if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q "^asterisk\.service"; then
     systemctl start asterisk || true
+    sleep 2
   fi
 fi
 
 if ! pgrep -x asterisk >/dev/null 2>&1; then
   echo "-> Iniciando demonio Asterisk directamente..."
+  rm -f /var/run/asterisk/asterisk.ctl /var/run/asterisk/asterisk.pid 2>/dev/null || true
   if [ -x /usr/sbin/asterisk ]; then
     /usr/sbin/asterisk || true
   elif command -v safe_asterisk >/dev/null 2>&1; then
@@ -230,19 +251,16 @@ for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
 done
 
 if ! asterisk -rx "core show uptime" >/dev/null 2>&1; then
-  echo "⚠ Asterisk aún no responde tras primer intento; limpiando socket y reintentando..."
+  echo "⚠ Asterisk aún no responde tras primer intento; limpiando procesos/socket y reintentando..."
+  pkill -9 -x asterisk 2>/dev/null || true
   rm -f /var/run/asterisk/asterisk.ctl /var/run/asterisk/asterisk.pid 2>/dev/null || true
-  if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q "^asterisk\.service"; then
-    systemctl start asterisk || true
-  fi
-  if ! pgrep -x asterisk >/dev/null 2>&1; then
-    /usr/sbin/asterisk || asterisk || true
-  fi
+  /usr/sbin/asterisk || asterisk || true
   sleep 3
 fi
 
 if asterisk -rx "core show uptime" >/dev/null 2>&1; then
   echo "✓ Asterisk activo y conectado en /var/run/asterisk/asterisk.ctl"
+  asterisk -rx "pjsip show transports" 2>/dev/null || true
   asterisk -rx "pjsip reload" 2>/dev/null || true
   asterisk -rx "dialplan reload" 2>/dev/null || true
   asterisk -rx "pjsip send register reg_televoxin" 2>/dev/null || true

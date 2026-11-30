@@ -1,0 +1,261 @@
+onnected to Asterisk GIT-20-352e66b114 currently running on vmi3461829 (pid = 124149)
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+[2026-11-30 11:36:34.626] WARNING[124153]: db.c:335 db_execute_sql: Error executing SQL (COMMIT): database is locked
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+[2026-11-30 11:36:35.626] WARNING[124153]: db.c:335 db_execute_sql: Error executing SQL (COMMIT): database is locked
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+[2026-11-30 11:36:40.943] WARNING[124153]: db.c:335 db_execute_sql: Error executing SQL (COMMIT): database is locked
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection disconnected
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+[2026-11-30 11:36:41.943] WARNING[124153]: db.c:335 db_execute_sql: Error executing SQL (COMMIT): database is locked
+    -- Remote UNIX connection
+    -- Remote UNIX connection disconnected
+    -- Attempting call on Local/16104803845@from-internal/n for s@ivr-press1:1 (Retry 1)
+    -- Called 16104803845@from-internal/n
+    -- Executing [16104803845@from-internal:1] NoOp("Local/16104803845@from-internal-00000000;2", "Llamada Saliente 11 digitos a 16104803845") in new stack
+    -- Executing [16104803845@from-internal:2] Set("Local/16104803845@from-internal-00000000;2", "CALLING_USER=1001") in new stack
+[2026-11-30 11:36:43.545] WARNING[124344][C-00000001]: func_channel.c:611 func_channel_read: Unknown or unavailable item requested: 'endpoint'
+    -- Executing [16104803845@from-internal:3] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(CALLING_USER=)") in new stack
+    -- Executing [16104803845@from-internal:4] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(__CALLING_AGENT=1001)") in new stack
+    -- Executing [16104803845@from-internal:5] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(__IVR_AGENT_EXTEN=1001)") in new stack
+    -- Executing [16104803845@from-internal:6] Set("Local/16104803845@from-internal-00000000;2", "__CALL_DEST=16104803845") in new stack
+    -- Executing [16104803845@from-internal:7] Set("Local/16104803845@from-internal-00000000;2", "CLIENT_BAL=10") in new stack
+    -- Executing [16104803845@from-internal:8] Set("Local/16104803845@from-internal-00000000;2", "CLIENT_CUT=1") in new stack
+    -- Executing [16104803845@from-internal:9] GotoIf("Local/16104803845@from-internal-00000000;2", "1?allow_11d") in new stack
+    -- Goto (from-internal,16104803845,15)
+    -- Executing [16104803845@from-internal:15] Set("Local/16104803845@from-internal-00000000;2", "DB(last_agent_call/16104803845)=1001") in new stack
+    -- Executing [16104803845@from-internal:16] Set("Local/16104803845@from-internal-00000000;2", "DB(last_agent_call/1001)=1001") in new stack
+    -- Executing [16104803845@from-internal:17] Set("Local/16104803845@from-internal-00000000;2", "TARGET_DEST=16104803845") in new stack
+    -- Executing [16104803845@from-internal:18] Set("Local/16104803845@from-internal-00000000;2", "__TARGET_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:19] Set("Local/16104803845@from-internal-00000000;2", "__TARGET_DEST=16104803845") in new stack
+    -- Executing [16104803845@from-internal:20] Set("Local/16104803845@from-internal-00000000;2", "__CALL_DEST=16104803845") in new stack
+[2026-11-30 11:36:43.547] WARNING[124153]: db.c:335 db_execute_sql: Error executing SQL (COMMIT): database is locked
+    -- Executing [16104803845@from-internal:21] Set("Local/16104803845@from-internal-00000000;2", "__CUSTOMER_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:22] Set("Local/16104803845@from-internal-00000000;2", "CALLERID(pres)=allowed_not_screened") in new stack
+    -- Executing [16104803845@from-internal:23] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(REC_OUT_11D=/var/spool/asterisk/monitor/20261130-113643_OUT_1001_to_16104803845_1796053003.1.wav)") in new stack
+    -- Executing [16104803845@from-internal:24] ExecIf("Local/16104803845@from-internal-00000000;2", "0?NoOp(=== [MIXMONITOR OUT] Grabando llamada saliente de 1001:  ===)") in new stack
+    -- Executing [16104803845@from-internal:25] ExecIf("Local/16104803845@from-internal-00000000;2", "0?MixMonitor(,b)") in new stack
+    -- Executing [16104803845@from-internal:26] Set("Local/16104803845@from-internal-00000000;2", "DIAL_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:27] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(DIAL_NUM=104803845)") in new stack
+    -- Executing [16104803845@from-internal:28] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(DIAL_NUM=04803845)") in new stack
+    -- Executing [16104803845@from-internal:29] Set("Local/16104803845@from-internal-00000000;2", "CALLING_USER_CHAN=1001") in new stack
+[2026-11-30 11:36:43.548] WARNING[124344][C-00000001]: func_channel.c:611 func_channel_read: Unknown or unavailable item requested: 'endpoint'
+    -- Executing [16104803845@from-internal:30] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(CALLING_USER_CHAN=)") in new stack
+    -- Executing [16104803845@from-internal:31] Set("Local/16104803845@from-internal-00000000;2", "ASSIGNED_CARRIER=") in new stack
+    -- Executing [16104803845@from-internal:32] GotoIf("Local/16104803845@from-internal-00000000;2", "1?skip_channel_carrier_infer_11d") in new stack
+    -- Goto (from-internal,16104803845,44)
+    -- Executing [16104803845@from-internal:44] NoOp("Local/16104803845@from-internal-00000000;2", "") in new stack
+    -- Executing [16104803845@from-internal:45] GotoIf("Local/16104803845@from-internal-00000000;2", "1?skip_tenant_bal_11d") in new stack
+    -- Goto (from-internal,16104803845,54)
+    -- Executing [16104803845@from-internal:54] NoOp("Local/16104803845@from-internal-00000000;2", "") in new stack
+    -- Executing [16104803845@from-internal:55] ExecIf("Local/16104803845@from-internal-00000000;2", "0?System(curl -s -H "X-Internal-Webhook-Key: d3a30cf1becc958fc741558f2603bbfd4c797a7f6677d0d7" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=16104803845&status=talking&agent=1001&tenant=&channel=Local%2F16104803845%40from-internal-00000000%3B2" &)") in new stack
+    -- Executing [16104803845@from-internal:56] GotoIf("Local/16104803845@from-internal-00000000;2", "1?standard_carriers_11d") in new stack
+    -- Goto (from-internal,16104803845,86)
+    -- Executing [16104803845@from-internal:86] NoOp("Local/16104803845@from-internal-00000000;2", "=== [OUTBOUND POOL] Iniciando ruteo por pool de 2 troncal(es) habilitada(s) ===") in new stack
+    -- Executing [16104803845@from-internal:87] NoOp("Local/16104803845@from-internal-00000000;2", "=== [OUTBOUND POOL] Intentando llamada por Troncal Primaria: televoxin (209.145.55.43:5060) a 16104803845 ===") in new stack
+    -- Executing [16104803845@from-internal:88] Set("Local/16104803845@from-internal-00000000;2", "CARRIER_DIAL_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:89] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(CARRIER_DIAL_NUM=116104803845)") in new stack
+    -- Executing [16104803845@from-internal:90] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(CARRIER_DIAL_NUM=116104803845)") in new stack
+    -- Executing [16104803845@from-internal:91] Set("Local/16104803845@from-internal-00000000;2", "EFF_OUT_CID=") in new stack
+    -- Executing [16104803845@from-internal:92] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(CALLERID(num)=)") in new stack
+    -- Executing [16104803845@from-internal:93] Dial("Local/16104803845@from-internal-00000000;2", "PJSIP/televoxin/sip:16104803845@209.145.55.43:5060,40,TIb(sub-pjsip-outbound^s^1(^^209.145.55.43))") in new stack
+[2026-11-30 11:36:43.549] ERROR[124179]: res_pjsip.c:901 ast_sip_set_tpselector_from_transport_name: Unable to retrieve PJSIP transport 'transport-udp'
+    -- PJSIP/televoxin-00000000 Internal Gosub(sub-pjsip-outbound,s,1(,,209.145.55.43)) start
+    -- Executing [s@sub-pjsip-outbound:1] NoOp("PJSIP/televoxin-00000000", "=== [OUTBOUND PRE-DIAL] Canal: PJSIP/televoxin-00000000 | CID Carrier= | TrunkUser= ===") in new stack
+    -- Executing [s@sub-pjsip-outbound:2] Set("PJSIP/televoxin-00000000", "CALLERID(pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:3] Set("PJSIP/televoxin-00000000", "CALLERID(num-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:4] Set("PJSIP/televoxin-00000000", "CALLERID(name-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:5] GotoIf("PJSIP/televoxin-00000000", "0?set_explicit_carrier_cid:provider_assigned_cid") in new stack
+    -- Goto (sub-pjsip-outbound,s,11)
+    -- Executing [s@sub-pjsip-outbound:11] Set("PJSIP/televoxin-00000000", "CALLERID(name)=") in new stack
+    -- Executing [s@sub-pjsip-outbound:12] ExecIf("PJSIP/televoxin-00000000", "0?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:13] ExecIf("PJSIP/televoxin-00000000", "1?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:14] NoOp("PJSIP/televoxin-00000000", "=== [OUTBOUND CARRIER] CallerID asignado directamente por el proveedor SIP (num=) ===") in new stack
+    -- Executing [s@sub-pjsip-outbound:15] Return("PJSIP/televoxin-00000000", "") in new stack
+  == Spawn extension (trunkinbound, 16104803845, 1) exited non-zero on 'PJSIP/televoxin-00000000'
+    -- PJSIP/televoxin-00000000 Internal Gosub(sub-pjsip-outbound,s,1(,,209.145.55.43)) complete GOSUB_RETVAL=
+    -- Called PJSIP/televoxin/sip:16104803845@209.145.55.43:5060
+    -- Connected line update to Local/16104803845@from-internal-00000000;2 prevented.
+  == Everyone is busy/congested at this time (1:0/1/0)
+    -- Executing [16104803845@from-internal:94] NoOp("Local/16104803845@from-internal-00000000;2", "=== Troncal televoxin finalizo con DIALSTATUS=CONGESTION HANGUPCAUSE=34 ===") in new stack
+    -- Executing [16104803845@from-internal:95] GotoIf("Local/16104803845@from-internal-00000000;2", "0?end_carrier_11d") in new stack
+    -- Executing [16104803845@from-internal:96] Dial("Local/16104803845@from-internal-00000000;2", "PJSIP/16104803845@televoxin,25,TIb(sub-pjsip-outbound^s^1(^^209.145.55.43))") in new stack
+[2026-11-30 11:36:43.554] ERROR[124179]: res_pjsip.c:901 ast_sip_set_tpselector_from_transport_name: Unable to retrieve PJSIP transport 'transport-udp'
+    -- PJSIP/televoxin-00000001 Internal Gosub(sub-pjsip-outbound,s,1(,,209.145.55.43)) start
+    -- Executing [s@sub-pjsip-outbound:1] NoOp("PJSIP/televoxin-00000001", "=== [OUTBOUND PRE-DIAL] Canal: PJSIP/televoxin-00000001 | CID Carrier= | TrunkUser= ===") in new stack
+    -- Executing [s@sub-pjsip-outbound:2] Set("PJSIP/televoxin-00000001", "CALLERID(pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:3] Set("PJSIP/televoxin-00000001", "CALLERID(num-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:4] Set("PJSIP/televoxin-00000001", "CALLERID(name-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:5] GotoIf("PJSIP/televoxin-00000001", "0?set_explicit_carrier_cid:provider_assigned_cid") in new stack
+    -- Goto (sub-pjsip-outbound,s,11)
+    -- Executing [s@sub-pjsip-outbound:11] Set("PJSIP/televoxin-00000001", "CALLERID(name)=") in new stack
+    -- Executing [s@sub-pjsip-outbound:12] ExecIf("PJSIP/televoxin-00000001", "0?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:13] ExecIf("PJSIP/televoxin-00000001", "1?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:14] NoOp("PJSIP/televoxin-00000001", "=== [OUTBOUND CARRIER] CallerID asignado directamente por el proveedor SIP (num=) ===") in new stack
+    -- Executing [s@sub-pjsip-outbound:15] Return("PJSIP/televoxin-00000001", "") in new stack
+  == Spawn extension (trunkinbound, 16104803845, 1) exited non-zero on 'PJSIP/televoxin-00000001'
+    -- PJSIP/televoxin-00000001 Internal Gosub(sub-pjsip-outbound,s,1(,,209.145.55.43)) complete GOSUB_RETVAL=
+    -- Called PJSIP/16104803845@televoxin
+    -- Connected line update to Local/16104803845@from-internal-00000000;2 prevented.
+  == Everyone is busy/congested at this time (1:0/1/0)
+    -- Executing [16104803845@from-internal:97] GotoIf("Local/16104803845@from-internal-00000000;2", "0?end_carrier_11d") in new stack
+    -- Executing [16104803845@from-internal:98] NoOp("Local/16104803845@from-internal-00000000;2", "=== [FAILOVER] Conmutando llamada a Troncal 2/2: trunk_nocturno09 (portal.anonymousotp.online:5060) ===") in new stack
+    -- Executing [16104803845@from-internal:99] Set("Local/16104803845@from-internal-00000000;2", "CARRIER_DIAL_NUM=16104803845") in new stack
+    -- Executing [16104803845@from-internal:100] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(CARRIER_DIAL_NUM=116104803845)") in new stack
+    -- Executing [16104803845@from-internal:101] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(CARRIER_DIAL_NUM=116104803845)") in new stack
+    -- Executing [16104803845@from-internal:102] Set("Local/16104803845@from-internal-00000000;2", "EFF_OUT_CID=") in new stack
+    -- Executing [16104803845@from-internal:103] ExecIf("Local/16104803845@from-internal-00000000;2", "0?Set(CALLERID(num)=)") in new stack
+    -- Executing [16104803845@from-internal:104] Dial("Local/16104803845@from-internal-00000000;2", "PJSIP/trunk_nocturno09/sip:16104803845@portal.anonymousotp.online:5060,40,TIb(sub-pjsip-outbound^s^1(^^portal.anonymousotp.online))") in new stack
+[2026-11-30 11:36:43.559] ERROR[124179]: res_pjsip.c:901 ast_sip_set_tpselector_from_transport_name: Unable to retrieve PJSIP transport 'transport-udp'
+    -- PJSIP/trunk_nocturno09-00000002 Internal Gosub(sub-pjsip-outbound,s,1(,,portal.anonymousotp.online)) start
+    -- Executing [s@sub-pjsip-outbound:1] NoOp("PJSIP/trunk_nocturno09-00000002", "=== [OUTBOUND PRE-DIAL] Canal: PJSIP/trunk_nocturno09-00000002 | CID Carrier= | TrunkUser= ===") in new stack
+    -- Executing [s@sub-pjsip-outbound:2] Set("PJSIP/trunk_nocturno09-00000002", "CALLERID(pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:3] Set("PJSIP/trunk_nocturno09-00000002", "CALLERID(num-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:4] Set("PJSIP/trunk_nocturno09-00000002", "CALLERID(name-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:5] GotoIf("PJSIP/trunk_nocturno09-00000002", "0?set_explicit_carrier_cid:provider_assigned_cid") in new stack
+    -- Goto (sub-pjsip-outbound,s,11)
+    -- Executing [s@sub-pjsip-outbound:11] Set("PJSIP/trunk_nocturno09-00000002", "CALLERID(name)=") in new stack
+    -- Executing [s@sub-pjsip-outbound:12] ExecIf("PJSIP/trunk_nocturno09-00000002", "0?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:13] ExecIf("PJSIP/trunk_nocturno09-00000002", "1?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:14] NoOp("PJSIP/trunk_nocturno09-00000002", "=== [OUTBOUND CARRIER] CallerID asignado directamente por el proveedor SIP (num=) ===") in new stack
+    -- Executing [s@sub-pjsip-outbound:15] Return("PJSIP/trunk_nocturno09-00000002", "") in new stack
+  == Spawn extension (trunkinbound, 16104803845, 1) exited non-zero on 'PJSIP/trunk_nocturno09-00000002'
+    -- PJSIP/trunk_nocturno09-00000002 Internal Gosub(sub-pjsip-outbound,s,1(,,portal.anonymousotp.online)) complete GOSUB_RETVAL=
+    -- Called PJSIP/trunk_nocturno09/sip:16104803845@portal.anonymousotp.online:5060
+    -- Connected line update to Local/16104803845@from-internal-00000000;2 prevented.
+  == Everyone is busy/congested at this time (1:0/1/0)
+    -- Executing [16104803845@from-internal:105] NoOp("Local/16104803845@from-internal-00000000;2", "=== Troncal trunk_nocturno09 finalizo con DIALSTATUS=CONGESTION HANGUPCAUSE=34 ===") in new stack
+    -- Executing [16104803845@from-internal:106] GotoIf("Local/16104803845@from-internal-00000000;2", "0?end_carrier_11d") in new stack
+    -- Executing [16104803845@from-internal:107] Dial("Local/16104803845@from-internal-00000000;2", "PJSIP/16104803845@trunk_nocturno09,25,TIb(sub-pjsip-outbound^s^1(^^portal.anonymousotp.online))") in new stack
+[2026-11-30 11:36:43.567] ERROR[124180]: res_pjsip.c:901 ast_sip_set_tpselector_from_transport_name: Unable to retrieve PJSIP transport 'transport-udp'
+    -- PJSIP/trunk_nocturno09-00000003 Internal Gosub(sub-pjsip-outbound,s,1(,,portal.anonymousotp.online)) start
+    -- Executing [s@sub-pjsip-outbound:1] NoOp("PJSIP/trunk_nocturno09-00000003", "=== [OUTBOUND PRE-DIAL] Canal: PJSIP/trunk_nocturno09-00000003 | CID Carrier= | TrunkUser= ===") in new stack
+    -- Executing [s@sub-pjsip-outbound:2] Set("PJSIP/trunk_nocturno09-00000003", "CALLERID(pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:3] Set("PJSIP/trunk_nocturno09-00000003", "CALLERID(num-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:4] Set("PJSIP/trunk_nocturno09-00000003", "CALLERID(name-pres)=allowed_not_screened") in new stack
+    -- Executing [s@sub-pjsip-outbound:5] GotoIf("PJSIP/trunk_nocturno09-00000003", "0?set_explicit_carrier_cid:provider_assigned_cid") in new stack
+    -- Goto (sub-pjsip-outbound,s,11)
+    -- Executing [s@sub-pjsip-outbound:11] Set("PJSIP/trunk_nocturno09-00000003", "CALLERID(name)=") in new stack
+    -- Executing [s@sub-pjsip-outbound:12] ExecIf("PJSIP/trunk_nocturno09-00000003", "0?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:13] ExecIf("PJSIP/trunk_nocturno09-00000003", "1?Set(CALLERID(num)=)") in new stack
+    -- Executing [s@sub-pjsip-outbound:14] NoOp("PJSIP/trunk_nocturno09-00000003", "=== [OUTBOUND CARRIER] CallerID asignado directamente por el proveedor SIP (num=) ===") in new stack
+    -- Executing [s@sub-pjsip-outbound:15] Return("PJSIP/trunk_nocturno09-00000003", "") in new stack
+  == Spawn extension (trunkinbound, 16104803845, 1) exited non-zero on 'PJSIP/trunk_nocturno09-00000003'
+    -- PJSIP/trunk_nocturno09-00000003 Internal Gosub(sub-pjsip-outbound,s,1(,,portal.anonymousotp.online)) complete GOSUB_RETVAL=
+    -- Called PJSIP/16104803845@trunk_nocturno09
+    -- Connected line update to Local/16104803845@from-internal-00000000;2 prevented.
+  == Everyone is busy/congested at this time (1:0/1/0)
+    -- Executing [16104803845@from-internal:108] GotoIf("Local/16104803845@from-internal-00000000;2", "0?end_carrier_11d") in new stack
+    -- Executing [16104803845@from-internal:109] NoOp("Local/16104803845@from-internal-00000000;2", "=== [CALL END] Destino: 16104803845 | DIALSTATUS=CONGESTION | HANGUPCAUSE=34 ===") in new stack
+    -- Executing [16104803845@from-internal:110] GotoIf("Local/16104803845@from-internal-00000000;2", "1?no_retry_11d") in new stack
+    -- Goto (from-internal,16104803845,113)
+    -- Executing [16104803845@from-internal:113] NoOp("Local/16104803845@from-internal-00000000;2", "=== [RETRY OMITIDO] Reintento no autorizado o llamada finalizada ===") in new stack
+    -- Executing [16104803845@from-internal:114] Hangup("Local/16104803845@from-internal-00000000;2", "") in new stack
+  == Spawn extension (from-internal, 16104803845, 114) exited non-zero on 'Local/16104803845@from-internal-00000000;2'
+    -- Executing [h@from-internal:1] NoOp("Local/16104803845@from-internal-00000000;2", "=== [FROM-INTERNAL HANGUP] Canal colgado: Local/16104803845@from-internal-00000000;2 | Causa: 34 | AMD= ===") in new stack
+    -- Executing [h@from-internal:2] Set("Local/16104803845@from-internal-00000000;2", "TARGET_NUM=16104803845") in new stack
+    -- Executing [h@from-internal:3] GotoIf("Local/16104803845@from-internal-00000000;2", "0?h_keep_machine_from_internal") in new stack
+    -- Executing [h@from-internal:4] Set("Local/16104803845@from-internal-00000000;2", "DB(call_status/16104803845)=ended") in new stack
+    -- Executing [h@from-internal:5] System("Local/16104803845@from-internal-00000000;2", "curl -s -H "X-Internal-Webhook-Key: d3a30cf1becc958fc741558f2603bbfd4c797a7f6677d0d7" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=16104803845&status=ended&cause=34&channel=Local%2F16104803845%40from-internal-00000000%3B2&agent=1001&tenant=&mode=press1&userid=user-admin" &") in new stack
+    -- Executing [h@from-internal:6] System("Local/16104803845@from-internal-00000000;2", "curl -s -H "X-Internal-Webhook-Key: d3a30cf1becc958fc741558f2603bbfd4c797a7f6677d0d7" "http://127.0.0.1:3000/api/reseller/deduct?client=1001&secs=0&dest=16104803845&tenant=" &") in new stack
+[2026-11-30 11:36:44.547] WARNING[124153]: db.c:335 db_execute_sql: Error executing SQL (COMMIT): database is locked
+[2026-11-30 11:36:45.756] ERROR[124179]: res_pjsip.c:901 ast_sip_set_tpselector_from_transport_name: Unable to retrieve PJSIP transport 'transport-udp'
+[2026-11-30 11:36:45.758] ERROR[124180]: res_pjsip.c:901 ast_sip_set_tpselector_from_transport_name: Unable to retrieve PJSIP transport 'transport-udp'
+    -- Contact televoxin_aor/sip:209.145.55.43:5060 is now Unreachable.  RTT: 0.000 msec
+[2026-11-30 11:36:45.758] ERROR[124180]: res_pjsip.c:1791 endpt_send_request: Error 171060 'Unsupported transport (PJSIP_EUNSUPTRANSPORT)' sending OPTIONS request to endpoint televox
+    -- Remote UNIX connection

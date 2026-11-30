@@ -7706,57 +7706,55 @@ function restartOrEnsureAsteriskRunning(restartIfAlive = true) {
   asteriskRestartInProgress = true;
   const bin = getAsteriskBinary();
 
-  const ensureRunDirAndStart = () => {
-    const startCmd = [
+  const ensureSingleCleanStart = (killExistingFirst = false) => {
+    const cmds = [
       'mkdir -p /var/run/asterisk /var/log/asterisk',
       'chmod 775 /var/run/asterisk /var/log/asterisk 2>/dev/null || true',
-      'if id -u asterisk >/dev/null 2>&1; then chown -R asterisk:asterisk /var/run/asterisk /var/log/asterisk /etc/asterisk 2>/dev/null || true; fi',
+      'if id -u asterisk >/dev/null 2>&1; then chown -R asterisk:asterisk /var/run/asterisk /var/log/asterisk /var/lib/asterisk /var/spool/asterisk /etc/asterisk 2>/dev/null || true; fi',
+    ];
+    if (killExistingFirst) {
+      cmds.push(
+        'systemctl stop asterisk 2>/dev/null || true',
+        'pkill -15 -x asterisk 2>/dev/null || true',
+        'sleep 1',
+        'pkill -9 -x asterisk 2>/dev/null || true'
+      );
+    }
+    cmds.push(
       'if ! pgrep -x asterisk >/dev/null 2>&1; then rm -f /var/run/asterisk/asterisk.ctl /var/run/asterisk/asterisk.pid 2>/dev/null || true; fi',
-      `if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q "^asterisk\\.service"; then systemctl start asterisk || true; fi`,
-      `if ! pgrep -x asterisk >/dev/null 2>&1; then if command -v safe_asterisk >/dev/null 2>&1; then safe_asterisk || true; else "${bin}" || true; fi; fi`
-    ].join('; ');
-    exec(startCmd, { timeout: 15000 }, (err, _out, stderr) => {
+      `if ! pgrep -x asterisk >/dev/null 2>&1 && command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q "^asterisk\\.service"; then systemctl start asterisk || true; sleep 2; fi`,
+      `if ! pgrep -x asterisk >/dev/null 2>&1; then rm -f /var/run/asterisk/asterisk.ctl /var/run/asterisk/asterisk.pid 2>/dev/null || true; if command -v safe_asterisk >/dev/null 2>&1; then safe_asterisk || true; else "${bin}" || true; fi; fi`
+    );
+    exec(cmds.join('; '), { timeout: 20000 }, (err, _out, stderr) => {
       asteriskRestartInProgress = false;
       if (err) {
         console.warn('[ASTERISK-RECOVERY] Aviso al iniciar Asterisk:', stderr || err.message);
       } else {
-        console.log('[ASTERISK-RECOVERY] ✓ Verificación de arranque de Asterisk ejecutada.');
+        console.log('[ASTERISK-RECOVERY] ✓ Instancia única de Asterisk iniciada y verificada.');
       }
     });
   };
 
-  exec(`"${bin}" -rx "core show uptime"`, { timeout: 3000 }, (aliveErr) => {
-    if (aliveErr || !fs.existsSync('/var/run/asterisk/asterisk.ctl')) {
-      console.log('[ASTERISK-RECOVERY] Asterisk detenido (/var/run/asterisk/asterisk.ctl ausente). Iniciando servicio...');
-      ensureRunDirAndStart();
+  exec(`"${bin}" -rx "pjsip show transports"`, { timeout: 4000 }, (txErr, txOut) => {
+    const missingSocket = !!txErr || !fs.existsSync('/var/run/asterisk/asterisk.ctl');
+    const missingUdpTransport = !txErr && !String(txOut || '').includes('transport-udp');
+
+    if (missingSocket || missingUdpTransport) {
+      console.warn(
+        missingSocket
+          ? '[ASTERISK-RECOVERY] Asterisk detenido (/var/run/asterisk/asterisk.ctl ausente). Limpiando procesos huérfanos e iniciando...'
+          : '[ASTERISK-RECOVERY] Falta transport-udp (posible proceso duplicado ocupando 47923/5060). Reiniciando instancia única...'
+      );
+      ensureSingleCleanStart(true);
       return;
     }
+
     if (!restartIfAlive) {
       asteriskRestartInProgress = false;
       return;
     }
-    exec(
-      `if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet asterisk 2>/dev/null; then systemctl restart asterisk; else "${bin}" -rx "core restart now"; fi`,
-      { timeout: 12000 },
-      (restartErr) => {
-        if (restartErr) {
-          ensureRunDirAndStart();
-          return;
-        }
-        // core restart now exits 0 cleanly without auto-respawning when not supervised by systemd/safe_asterisk
-        setTimeout(() => {
-          exec(`"${bin}" -rx "core show uptime"`, { timeout: 3000 }, (verifyErr) => {
-            if (verifyErr || !fs.existsSync('/var/run/asterisk/asterisk.ctl')) {
-              console.warn('[ASTERISK-RECOVERY] Asterisk salió tras core restart now y no reapareció; levantando demonio...');
-              ensureRunDirAndStart();
-            } else {
-              asteriskRestartInProgress = false;
-              console.log('[ASTERISK-RECOVERY] ✓ Asterisk reiniciado y activo en /var/run/asterisk/asterisk.ctl.');
-            }
-          });
-        }, 2500);
-      }
-    );
+
+    ensureSingleCleanStart(true);
   });
 }
 
@@ -15586,10 +15584,13 @@ async function startServer() {
     }
     // Auto-verify and repair Asterisk PJSIP configuration for extensions 1001 & 1002
     try {
-      autoRepairAsteriskPjsipOnStartup();
-      if (!fs.existsSync('/var/run/asterisk/asterisk.ctl')) {
-        restartOrEnsureAsteriskRunning(false);
-      }
+      autoRepairAsteriskPjsipOnStartup()
+        .then(() => {
+          restartOrEnsureAsteriskRunning(false);
+        })
+        .catch(() => {
+          restartOrEnsureAsteriskRunning(false);
+        });
     } catch (e: any) {
       console.warn('Initial PJSIP check warning:', e.message);
     }
