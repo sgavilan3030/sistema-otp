@@ -4554,12 +4554,14 @@ export function generateCleanDialplanConf(
     const patternRaw = String(c.dialplanPattern || '_1XXXXXXXXXX').trim();
     const patternLower = patternRaw.toLowerCase();
     const cPrefixRaw = (c.techPrefix !== undefined && c.techPrefix !== null) ? String(c.techPrefix).trim().replace(/[^0-9+*#]/g, '') : '';
-    const patternLeadMatch = !cPrefixRaw ? patternRaw.match(/^_(\d+)X/) : null;
+    const isStandardNanp11 = patternLower === '_1xxxxxxxxxx' || patternLower === '_1nxxnxxxxxx' || patternLower === '11_digits' || patternLower === '11';
+    const isStandardNanp10 = patternLower === '_xxxxxxxxxx' || patternLower === '_nxxnxxxxxx' || patternLower === '10_digits' || patternLower === '10';
+    const patternLeadMatch = (!cPrefixRaw && !isStandardNanp11 && !isStandardNanp10) ? patternRaw.match(/^_(\d+)[XN]/) : null;
     const effectivePrefix = cPrefixRaw || (patternLeadMatch ? patternLeadMatch[1] : '');
     let fmt = ` same => n,Set(CARRIER_DIAL_NUM=\${DIAL_NUM})\n`;
-    if (patternLower === '_xxxxxxxxxx' || patternLower === '10_digits' || patternLower === '10') {
+    if (isStandardNanp10) {
       fmt += ` same => n,ExecIf($[\${LEN(\${CARRIER_DIAL_NUM})} = 11 & "\${CARRIER_DIAL_NUM:0:1}" = "1"]?Set(CARRIER_DIAL_NUM=\${CARRIER_DIAL_NUM:1}))\n`;
-    } else if (patternLower === '_1xxxxxxxxxx' || patternLower === '11_digits' || patternLower === '11') {
+    } else if (isStandardNanp11) {
       fmt += ` same => n,ExecIf($[\${LEN(\${CARRIER_DIAL_NUM})} = 10 & \${REGEX("^[2-9]" \${CARRIER_DIAL_NUM})} = 1]?Set(CARRIER_DIAL_NUM=1\${CARRIER_DIAL_NUM}))\n`;
     } else if (patternLower.includes('011')) {
       fmt += ` same => n,ExecIf($["\${CARRIER_DIAL_NUM:0:3}" != "011"]?Set(CARRIER_DIAL_NUM=011\${CARRIER_DIAL_NUM}))\n`;

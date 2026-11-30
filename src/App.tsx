@@ -1349,12 +1349,16 @@ export default function App() {
   };
 
   // Full Hot Reload Execution with Backoff Check
-  const handleQuickSync = async (extsToSync = extensions, carriersToSync = carriers, forceSync = false) => {
+  const handleQuickSync = async (maybeExts: PjsipExtension[] | unknown = extensions, maybeCarriers: CarrierTrunk[] | unknown = carriers, forceSync = false) => {
+    const isEventOrInvalid = !Array.isArray(maybeExts);
+    const extsToSync = Array.isArray(maybeExts) ? maybeExts : extensions;
+    const carriersToSync = Array.isArray(maybeCarriers) ? maybeCarriers : carriers;
+    const effectiveForceSync = Boolean(forceSync || isEventOrInvalid);
     const now = Date.now();
     const state = amiBackoffRef.current;
 
     // Check if AMI circuit is currently in exponential backoff (bypass if user explicitly mutated extensions/carriers/config)
-    if (!forceSync && state.isBackoffActive && now < state.nextAllowedTime) {
+    if (!effectiveForceSync && state.isBackoffActive && now < state.nextAllowedTime) {
       const remainingSec = Math.max(1, Math.ceil((state.nextAllowedTime - now) / 1000));
       addLog(
         'AMI',
@@ -1385,7 +1389,7 @@ export default function App() {
           carriers: carriersToSync,
           users: users,
           tenants: tenants,
-          forceReload: forceSync,
+          forceReload: effectiveForceSync,
         }),
         signal: controller.signal,
       });
@@ -2209,7 +2213,7 @@ export default function App() {
         setActiveTab={setActiveTab}
         connectionSettings={connectionSettings}
         currentUser={currentUser}
-        onQuickSync={handleQuickSync}
+        onQuickSync={() => handleQuickSync(extensions, carriers, true)}
         onLogout={handleLogout}
         isSyncing={isSyncing}
         isOpenMobile={isMobileSidebarOpen}
@@ -2233,7 +2237,7 @@ export default function App() {
           setActiveTab={setActiveTab}
           connectionSettings={connectionSettings}
           currentUser={currentUser}
-          onQuickSync={handleQuickSync}
+          onQuickSync={() => handleQuickSync(extensions, carriers, true)}
           onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
           onLogout={handleLogout}
           isSyncing={isSyncing}
@@ -2289,7 +2293,7 @@ export default function App() {
             currentUser={currentUser}
             tenants={tenants}
             onAddAudio={handleAddAudio}
-            onTriggerSync={handleQuickSync}
+            onTriggerSync={() => handleQuickSync(extensions, carriers, true)}
             onNavigateToLiveCalls={() => setActiveTab('live-calls')}
             isSyncing={isSyncing}
             amdEnabled={amdEnabled}
@@ -2333,7 +2337,7 @@ export default function App() {
             tenants={tenants}
             currentUser={currentUser}
             onUpdateExtension={handleUpdateExtension}
-            onTriggerSync={handleQuickSync}
+            onTriggerSync={() => handleQuickSync(extensions, carriers, true)}
             onNavigateToLiveCalls={() => setActiveTab('live-calls')}
             onNavigateToProduction={() => setActiveTab('production')}
           />
@@ -2393,7 +2397,7 @@ export default function App() {
             currentUser={currentUser}
             onSavePress1={setPress1Config}
             onSaveOtp={setOtpConfig}
-            onTriggerSync={handleQuickSync}
+            onTriggerSync={() => handleQuickSync(extensions, carriers, true)}
             isSyncing={isSyncing}
           />
         )}
@@ -2454,7 +2458,7 @@ export default function App() {
             logs={logs}
             onClearLogs={() => setLogs([])}
             onExecuteAmiCommand={handleExecuteAmiCommand}
-            onForceFullSync={handleQuickSync}
+            onForceFullSync={() => handleQuickSync(extensions, carriers, true)}
             isSyncing={isSyncing}
           />
         )}
