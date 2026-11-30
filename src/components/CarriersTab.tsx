@@ -108,7 +108,7 @@ export const CarriersTab: React.FC<CarriersTabProps> = ({
   const [inboundContext, setInboundContext] = useState('trunkinbound');
   const [outboundCallerId, setOutboundCallerId] = useState('');
   const [selectedCodecs, setSelectedCodecs] = useState<string[]>(['ulaw', 'alaw']);
-  const [qualifyFreq, setQualifyFreq] = useState(60);
+  const [qualifyFreq, setQualifyFreq] = useState(0);
   const [fromuser, setFromuser] = useState('');
   const [sendrpid, setSendrpid] = useState<'yes' | 'no'>('yes');
   const [trustrpid, setTrustrpid] = useState<'yes' | 'no'>('yes');
@@ -175,7 +175,7 @@ export const CarriersTab: React.FC<CarriersTabProps> = ({
     setInboundContext('trunkinbound');
     setOutboundCallerId('');
     setSelectedCodecs(['ulaw', 'alaw']);
-    setQualifyFreq(60);
+    setQualifyFreq(0);
     setFromuser('');
     setSendrpid('yes');
     setTrustrpid('yes');

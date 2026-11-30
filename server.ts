@@ -2147,17 +2147,21 @@ function amiFastOriginate(
 }
 
 // Fallback originate using Asterisk call spooler or valid CLI syntax without invalid callerid tokens
-function fallbackOriginate(
+async function fallbackOriginate(
   channel: string,
   context: string,
   exten: string,
   callerId: string,
   variables: Record<string, string> = {}
-) {
+): Promise<{ success: boolean; method: string; message: string }> {
   // Method A: Asterisk Call Spooler (/var/spool/asterisk/outgoing/)
   const spoolDir = '/var/spool/asterisk/outgoing';
+  let spoolError = '';
   try {
     if (hasLocalAsterisk && (fs.existsSync(spoolDir) || fs.existsSync('/var/spool/asterisk'))) {
+      if (!fs.existsSync(spoolDir)) {
+        fs.mkdirSync(spoolDir, { recursive: true });
+      }
       let varLines = '';
       for (const [k, v] of Object.entries(variables)) {
         if (v !== undefined && v !== null && v !== '') {
@@ -2169,7 +2173,7 @@ function fallbackOriginate(
         ? `CallerID: ${cleanCallerId}\n`
         : '';
       const codecsSpoolLine = channel.startsWith('Local/') ? `Codecs: ulaw,alaw\n` : '';
-      const callContent = 
+      const callContent =
 `Channel: ${channel}
 ${callerIdSpoolLine}${codecsSpoolLine}Context: ${context}
 Extension: ${exten}
@@ -2185,34 +2189,44 @@ ${varLines}
       try {
         fs.renameSync(tempPath, targetPath);
       } catch (_) {
-        try {
-          fs.copyFileSync(tempPath, targetPath);
-        } catch (_) {}
+        fs.copyFileSync(tempPath, targetPath);
         try { fs.unlinkSync(tempPath); } catch (_) {}
       }
       console.log(`[SPOOL ORIGINATE] Archivo .call enviado a ${spoolDir} para ${channel}`);
-      return true;
+      return { success: true, method: 'spool', message: `Archivo .call encolado en ${spoolDir}` };
     }
-  } catch (_) {}
+  } catch (err: any) {
+    spoolError = err?.message || 'Error escribiendo archivo .call';
+    console.warn(`[SPOOL ORIGINATE ERROR] (${channel}): ${spoolError}`);
+  }
 
   // Method B: Asterisk CLI with standard syntax (Asterisk CLI: channel originate <channel> extension <exten>@<context> 1)
   const cliCmd = `channel originate ${channel} extension ${exten}@${context} 1`;
   if (hasLocalAsterisk) {
-    exec(`asterisk -rx "${cliCmd}"`, (err, stdout) => {
-      if (err) {
-        console.log(`[CLI ORIGINATE NOTICE] (${channel}): ${err.message.split('\n')[0]}`);
-      } else {
-        console.log('[CLI ORIGINATE SUCCESS]:', stdout.trim());
-      }
-    });
-  } else {
-    executeAsteriskCommand(cliCmd).then((stdout) => {
-      if (stdout) console.log(`[REMOTE ORIGINATE SUCCESS] (${channel}):`, stdout.trim());
-    }).catch((err) => {
-      console.log(`[REMOTE ORIGINATE NOTICE] (${channel}): ${err.message.split('\n')[0]}`);
+    const bin = getAsteriskBinary();
+    return await new Promise((resolve) => {
+      exec(`"${bin}" -rx "${cliCmd}"`, { timeout: 5000 }, (err, stdout, stderr) => {
+        const out = `${stdout || ''} ${stderr || ''}`.trim();
+        if (
+          err ||
+          /unable to connect|does .* exist\?|command .* not found|no such|invalid|failed/i.test(out)
+        ) {
+          const msg = (err?.message || out || spoolError || 'Asterisk CLI no pudo originar la llamada').split('\n')[0];
+          console.warn(`[CLI ORIGINATE ERROR] (${channel}): ${msg}`);
+          resolve({ success: false, method: 'cli', message: msg });
+        } else {
+          console.log('[CLI ORIGINATE SUCCESS]:', out || channel);
+          resolve({ success: true, method: 'cli', message: out || 'Llamada originada por CLI de Asterisk' });
+        }
+      });
     });
   }
-  return true;
+
+  return {
+    success: false,
+    method: 'none',
+    message: spoolError || 'Asterisk no está activo localmente ni hay conexión AMI disponible en este servidor.',
+  };
 }
 
 const SOUNDS_CUSTOM_DIR = '/var/lib/asterisk/sounds/custom';
@@ -2789,7 +2803,7 @@ export const defaultCarriersList = [
     outboundCallerId: '',
     outboundCallerIdName: '',
     codecs: ['ulaw', 'alaw'],
-    qualifyFreq: 60,
+    qualifyFreq: 0,
     status: 'reachable',
     latencyMs: 18,
     fromuser: 'jdelacruz',
@@ -2812,7 +2826,7 @@ export const defaultCarriersList = [
     outboundCallerId: '',
     outboundCallerIdName: '',
     codecs: ['ulaw', 'alaw'],
-    qualifyFreq: 60,
+    qualifyFreq: 0,
     status: 'reachable',
     latencyMs: 18,
     fromuser: '',
@@ -2920,6 +2934,16 @@ function normalizeUserRecordForStorage(u: any, prev?: any): any {
   } else {
     merged.passwordHash = merged.passwordHash || prev?.passwordHash || (prev?.password ? hashPassword(prev.password) : undefined);
     merged.sipSecret = merged.sipSecret || prev?.sipSecret || prev?.password;
+  }
+  if (u && ('carrierId' in u || 'assignedCarrierId' in u)) {
+    const rawCarrier = String(u.carrierId ?? u.assignedCarrierId ?? '').trim();
+    if (!rawCarrier || rawCarrier.toLowerCase() === 'auto' || rawCarrier.toLowerCase() === 'pool') {
+      delete merged.carrierId;
+      delete merged.assignedCarrierId;
+    } else {
+      merged.carrierId = rawCarrier;
+      merged.assignedCarrierId = rawCarrier;
+    }
   }
   delete merged.password;
   delete merged.effectiveMembership;
@@ -4013,9 +4037,12 @@ export function generateCleanPjsipConf(extensions: any[] = defaultExtensionsList
       pjsipContent += `type = aor\n`;
       pjsipContent += `contact = sip:${cHost}:${cPort}\n`;
       const parsedQualify = Number(carrier.qualifyFreq);
-      const qualifyVal = (!isNaN(parsedQualify) && parsedQualify > 0) ? parsedQualify : 60;
+      const qualifyVal = (!isNaN(parsedQualify) && parsedQualify > 0) ? parsedQualify : 0;
       pjsipContent += `qualify_frequency = ${qualifyVal}\n`;
-      pjsipContent += `qualify_timeout = 3.0\n`;
+      if (qualifyVal > 0) {
+        pjsipContent += `qualify_timeout = 5.0\n`;
+        if (isRegTrunk) pjsipContent += `authenticate_qualify = yes\n`;
+      }
       pjsipContent += `\n`;
 
       pjsipContent += `[${cName}]\n`;
@@ -4561,8 +4588,10 @@ export function generateCleanDialplanConf(
     block += ` same => n,Set(CALLING_USER_CHAN=\${CALLERID(num)})\n`;
     block += ` same => n,ExecIf($["\${CHANNEL(channeltype)}" = "PJSIP"]?Set(CALLING_USER_CHAN=\${CHANNEL(endpoint)}))\n`;
     block += ` same => n,Set(ASSIGNED_CARRIER=\${IF($["\${ASSIGNED_CARRIER}" != ""]?\${ASSIGNED_CARRIER}:\${OUTBOUND_CARRIER})})\n`;
+    block += ` same => n,GotoIf($["\${POOL_ROUTING}" = "1"]?skip_channel_carrier_infer_${tag})\n`;
     block += ` same => n,ExecIf($["\${ASSIGNED_CARRIER}" = ""]?Set(ASSIGNED_CARRIER=\${DB(ivr_vars/\${EXTEN}_carrier)}))\n`;
     block += ` same => n,ExecIf($["\${ASSIGNED_CARRIER}" = ""]?Set(ASSIGNED_CARRIER=\${DB(ivr_vars/\${TARGET_DEST}_carrier)}))\n`;
+    block += ` same => n,GotoIf($["\${FROM_WEB}" = "1"]?skip_channel_carrier_infer_${tag})\n`;
     block += ` same => n,ExecIf($["\${ASSIGNED_CARRIER}" = ""]?Set(ASSIGNED_CARRIER=\${DB(user_carrier/\${CALLING_USER_CHAN})}))\n`;
     block += ` same => n,ExecIf($["\${ASSIGNED_CARRIER}" = ""]?Set(ASSIGNED_CARRIER=\${DB(user_carrier/\${CALLERID(num)})}))\n`;
     block += ` same => n,ExecIf($["\${ASSIGNED_CARRIER}" = ""]?Set(ASSIGNED_CARRIER=\${DB(user_carrier/\${CALLING_AGENT})}))\n`;
@@ -4580,8 +4609,9 @@ export function generateCleanDialplanConf(
         block += ` same => n,ExecIf($["\${ASSIGNED_CARRIER}" = "" & \${REGEX("^[0-9]+$" \${CALLING_USER_CHAN})} = 1 & \${CALLING_USER_CHAN} >= ${tStart} & \${CALLING_USER_CHAN} <= ${tEnd}]?Set(ASSIGNED_CARRIER=${tCarrierSlug}))\n`;
       }
     }
-    // Check Tenant balance cutoff when dialing directly from MicroSIP
-    block += ` same => n,GotoIf($["\${TENANT_ID}" = ""]?skip_tenant_bal_${tag})\n`;
+    block += ` same => n(skip_channel_carrier_infer_${tag}),NoOp()\n`;
+    // Check Tenant balance cutoff when dialing directly from MicroSIP (Web calls are already validated by Node API)
+    block += ` same => n,GotoIf($["\${FROM_WEB}" = "1" | "\${TENANT_ID}" = ""]?skip_tenant_bal_${tag})\n`;
     block += ` same => n,Set(TENANT_BAL=\${DB(tenant_balance/\${TENANT_ID})})\n`;
     block += ` same => n,Set(TENANT_CUT=\${DB(tenant_cutoff/\${TENANT_ID})})\n`;
     block += ` same => n,GotoIf($["\${TENANT_BAL}" = ""]?skip_tenant_bal_${tag})\n`;
@@ -4594,7 +4624,7 @@ export function generateCleanDialplanConf(
     // Register live direct MicroSIP outbound calls into Monitor & concurrency tracker
     block += ` same => n,ExecIf($["\${CHANNEL(channeltype)}" = "PJSIP"]?System(curl -s -H "X-Internal-Webhook-Key: ${INTERNAL_WEBHOOK_KEY}" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=\${URIENCODE(\${DIAL_NUM})}&status=talking&agent=\${URIENCODE(\${CALLING_USER_CHAN})}&tenant=\${URIENCODE(\${TENANT_ID})}&channel=\${URIENCODE(\${CHANNEL})}" &))\n`;
 
-    block += ` same => n,GotoIf($["\${ASSIGNED_CARRIER}" = "" | "\${ASSIGNED_CARRIER}" = "auto" | "\${ASSIGNED_CARRIER}" = "pool"]?standard_carriers_${tag})\n`;
+    block += ` same => n,GotoIf($["\${POOL_ROUTING}" = "1" | "\${ASSIGNED_CARRIER}" = "" | "\${ASSIGNED_CARRIER}" = "auto" | "\${ASSIGNED_CARRIER}" = "pool"]?standard_carriers_${tag})\n`;
     block += ` same => n,NoOp(=== [CARRIER DEDICADO] Intentando troncal exclusiva asignada: \${ASSIGNED_CARRIER} para destino \${DIAL_NUM} ===)\n`;
 
     // Dedicated carrier routing (STRICT ISOLATION: never failover to another Call Center's carrier)
@@ -4616,15 +4646,15 @@ export function generateCleanDialplanConf(
       const rawOutArg2 = cOutCid ? String(c.outboundCallerName || c.outboundCallerIdName || '').trim() : numericFromUser;
       const cOutArg2 = rawOutArg2.replace(/[^a-zA-Z0-9_\-. ]/g, '').trim();
       const safeFlags = String(c.dialFlags || '').replace(/[^TtKk]/g, '');
-      const primaryDialTarget = isIpAuth ? `PJSIP/${epName}/sip:\${CARRIER_DIAL_NUM}@${cHost}:${cPort}` : `PJSIP/\${CARRIER_DIAL_NUM}@${epName}`;
-      const fallbackDialTarget = `PJSIP/${epName}/sip:\${CARRIER_DIAL_NUM}@${cHost}:${cPort}`;
+      const primaryDialTarget = `PJSIP/${epName}/sip:\${CARRIER_DIAL_NUM}@${cHost}:${cPort}`;
+      const fallbackDialTarget = `PJSIP/\${CARRIER_DIAL_NUM}@${epName}`;
 
       const endpointHasPai = Boolean(cOutCid || c.sendrpid === 'yes' || isIpAuth);
       const paiHostArg = endpointHasPai ? '' : cHost;
 
       block += ` same => n,GotoIf($["\${TOLOWER(\${ASSIGNED_CARRIER})}" != "${cSlug}" & "\${TOLOWER(\${ASSIGNED_CARRIER})}" != "${epName}" & "\${ASSIGNED_CARRIER}" != "${cId}" & "\${ASSIGNED_CARRIER}" != "${c.name}"]?skip_dedicated_${cSlug}_${tag})\n`;
       block += generateCarrierFormattingLines(c);
-      block += ` same => n,Set(EFF_OUT_CID=\${IF($["\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}" != ""]?\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}:${cOutCid})})\n`;
+      block += ` same => n,Set(EFF_OUT_CID=\${IF($["\${CALL_CID_NUM}" != ""]?\${CALL_CID_NUM}:\${IF($["\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}" != ""]?\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}:${cOutCid})})})\n`;
       block += ` same => n,ExecIf($["\${EFF_OUT_CID}" != ""]?Set(CALLERID(num)=\${EFF_OUT_CID}))\n`;
       block += ` same => n,NoOp(=== [OUTBOUND DEDICADO] Marcando por Troncal Exclusiva: ${epName} (${cHost}:${cPort}) a \${CARRIER_DIAL_NUM} | CID=\${IF($["\${EFF_OUT_CID}" != ""]?\${EFF_OUT_CID}:Asignado por Proveedor)} ===)\n`;
       block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg})))\n`;
@@ -4659,8 +4689,8 @@ export function generateCleanDialplanConf(
       const rawOutArg2 = cOutCid ? String(c.outboundCallerName || c.outboundCallerIdName || '').trim() : numericFromUser;
       const cOutArg2 = rawOutArg2.replace(/[^a-zA-Z0-9_\-. ]/g, '').trim();
       const safeFlags = String(c.dialFlags || '').replace(/[^TtKk]/g, '');
-      const primaryDialTarget = isIpAuth ? `PJSIP/${epName}/sip:\${CARRIER_DIAL_NUM}@${cHost}:${cPort}` : `PJSIP/\${CARRIER_DIAL_NUM}@${epName}`;
-      const fallbackDialTarget = `PJSIP/${epName}/sip:\${CARRIER_DIAL_NUM}@${cHost}:${cPort}`;
+      const primaryDialTarget = `PJSIP/${epName}/sip:\${CARRIER_DIAL_NUM}@${cHost}:${cPort}`;
+      const fallbackDialTarget = `PJSIP/\${CARRIER_DIAL_NUM}@${epName}`;
 
       if (!isFirst) {
         block += ` same => n(${labelNext}),NoOp(=== [FAILOVER] Conmutando llamada a Troncal ${idx + 1}/${enabledCarriers.length}: ${epName} (${cHost}:${cPort}) ===)\n`;
@@ -4672,7 +4702,7 @@ export function generateCleanDialplanConf(
       const paiHostArg = endpointHasPai ? '' : cHost;
 
       block += generateCarrierFormattingLines(c);
-      block += ` same => n,Set(EFF_OUT_CID=\${IF($["\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}" != ""]?\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}:${cOutCid})})\n`;
+      block += ` same => n,Set(EFF_OUT_CID=\${IF($["\${CALL_CID_NUM}" != ""]?\${CALL_CID_NUM}:\${IF($["\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}" != ""]?\${DB(ivr_vars/\${TARGET_DEST}_cid_num)}:${cOutCid})})})\n`;
       block += ` same => n,ExecIf($["\${EFF_OUT_CID}" != ""]?Set(CALLERID(num)=\${EFF_OUT_CID}))\n`;
       block += ` same => n,Dial(${primaryDialTarget},40,${safeFlags}Ib(sub-pjsip-outbound^s^1(\${EFF_OUT_CID}^${cOutArg2}^${paiHostArg})))\n`;
       block += ` same => n,NoOp(=== Troncal ${epName} finalizo con DIALSTATUS=\${DIALSTATUS} HANGUPCAUSE=\${HANGUPCAUSE} ===)\n`;
@@ -4710,7 +4740,7 @@ export function generateCleanDialplanConf(
   dialplanContent += ` same => n,Set(__CALL_DEST=\${EXTEN})\n`;
   dialplanContent += ` same => n,Set(CLIENT_BAL=\${IF($["\${DB(reseller_balance/\${CALLING_USER})}" != ""]?\${DB(reseller_balance/\${CALLING_USER})}:\${DB(reseller_balance/\${CALLERID(num)})})})\n`;
   dialplanContent += ` same => n,Set(CLIENT_CUT=\${IF($["\${DB(reseller_cutoff/\${CALLING_USER})}" != ""]?\${DB(reseller_cutoff/\${CALLING_USER})}:\${DB(reseller_cutoff/\${CALLERID(num)})})})\n`;
-  dialplanContent += ` same => n,GotoIf($["\${CLIENT_BAL}" = ""]?allow_11d)\n`;
+  dialplanContent += ` same => n,GotoIf($["\${FROM_WEB}" = "1" | "\${CLIENT_BAL}" = ""]?allow_11d)\n`;
   dialplanContent += ` same => n,GotoIf($[0\${CLIENT_BAL} > 0]?allow_11d)\n`;
   dialplanContent += ` same => n,GotoIf($["\${CLIENT_CUT}" != "1"]?allow_11d)\n`;
   dialplanContent += ` same => n,NoOp(=== [CORTE SALDO $0.00] Usuario \${CALLING_USER} sin saldo prepago ===)\n`;
@@ -4738,7 +4768,7 @@ export function generateCleanDialplanConf(
   dialplanContent += ` same => n,Set(__CALL_DEST=\${EXTEN})\n`;
   dialplanContent += ` same => n,Set(CLIENT_BAL=\${IF($["\${DB(reseller_balance/\${CALLING_USER})}" != ""]?\${DB(reseller_balance/\${CALLING_USER})}:\${DB(reseller_balance/\${CALLERID(num)})})})\n`;
   dialplanContent += ` same => n,Set(CLIENT_CUT=\${IF($["\${DB(reseller_cutoff/\${CALLING_USER})}" != ""]?\${DB(reseller_cutoff/\${CALLING_USER})}:\${DB(reseller_cutoff/\${CALLERID(num)})})})\n`;
-  dialplanContent += ` same => n,GotoIf($["\${CLIENT_BAL}" = ""]?allow_10d)\n`;
+  dialplanContent += ` same => n,GotoIf($["\${FROM_WEB}" = "1" | "\${CLIENT_BAL}" = ""]?allow_10d)\n`;
   dialplanContent += ` same => n,GotoIf($[0\${CLIENT_BAL} > 0]?allow_10d)\n`;
   dialplanContent += ` same => n,GotoIf($["\${CLIENT_CUT}" != "1"]?allow_10d)\n`;
   dialplanContent += ` same => n,NoOp(=== [CORTE SALDO $0.00] Usuario \${CALLING_USER} sin saldo prepago ===)\n`;
@@ -4771,7 +4801,7 @@ export function generateCleanDialplanConf(
   dialplanContent += ` same => n,Set(__CALL_DEST=\${EXTEN})\n`;
   dialplanContent += ` same => n,Set(CLIENT_BAL=\${IF($["\${DB(reseller_balance/\${CALLING_USER})}" != ""]?\${DB(reseller_balance/\${CALLING_USER})}:\${DB(reseller_balance/\${CALLERID(num)})})})\n`;
   dialplanContent += ` same => n,Set(CLIENT_CUT=\${IF($["\${DB(reseller_cutoff/\${CALLING_USER})}" != ""]?\${DB(reseller_cutoff/\${CALLING_USER})}:\${DB(reseller_cutoff/\${CALLERID(num)})})})\n`;
-  dialplanContent += ` same => n,GotoIf($["\${CLIENT_BAL}" = ""]?allow_univ)\n`;
+  dialplanContent += ` same => n,GotoIf($["\${FROM_WEB}" = "1" | "\${CLIENT_BAL}" = ""]?allow_univ)\n`;
   dialplanContent += ` same => n,GotoIf($[0\${CLIENT_BAL} > 0]?allow_univ)\n`;
   dialplanContent += ` same => n,GotoIf($["\${CLIENT_CUT}" != "1"]?allow_univ)\n`;
   dialplanContent += ` same => n,NoOp(=== [CORTE SALDO $0.00] Usuario \${CALLING_USER} sin saldo prepago ===)\n`;
@@ -7326,11 +7356,13 @@ app.post('/api/asterisk/sync/extensions', async (req, res) => {
         const { effectiveMembership: _em, membership: _m, ...cleanIncoming } = u;
         if (matchedIdx >= 0) {
           const prev = mergedList[matchedIdx];
-          mergedList[matchedIdx] = {
-            ...prev,
-            ...cleanIncoming,
-            ...(prev?.membership ? { membership: prev.membership } : {}),
-          };
+          mergedList[matchedIdx] = normalizeUserRecordForStorage(
+            {
+              ...cleanIncoming,
+              ...(prev?.membership ? { membership: prev.membership } : {}),
+            },
+            prev
+          );
         } else {
           const newIdx = mergedList.push(cleanIncoming) - 1;
           if (idKey) indexByKey.set(idKey, newIdx);
@@ -7819,6 +7851,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     });
 
     // Forward to remote Asterisk if on cloud preview without local Asterisk
+    let remoteForwardError = '';
     if (!hasLocalAsterisk && REMOTE_ASTERISK_HTTP && !REMOTE_ASTERISK_HTTP.includes('localhost') && !REMOTE_ASTERISK_HTTP.includes('127.0.0.1') && !req.headers['x-governor-fwd']) {
       try {
         const controller = new AbortController();
@@ -7834,8 +7867,11 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
           const remoteJson = await remoteResp.json();
           return res.json(remoteJson);
         }
+        const errJson = await remoteResp.json().catch(() => ({}));
+        remoteForwardError = errJson?.error || `Servidor Asterisk remoto respondió HTTP ${remoteResp.status}`;
       } catch (fwdErr: any) {
-        console.warn('[ORIGINATE FORWARD NOTICE]:', fwdErr.message);
+        remoteForwardError = fwdErr?.message || 'Error conectando con servidor Asterisk remoto';
+        console.warn('[ORIGINATE FORWARD NOTICE]:', remoteForwardError);
       }
     }
 
@@ -8079,16 +8115,22 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       callRetryAttempts.delete(formattedDest);
     }
 
-    // Enforce assigned outbound carrier for non-SuperAdmin clients (User explicit > Tenant > Pool)
+    // Carrier resolution precedence:
+    // - SuperAdmin: honors req.body.carrier ('auto' or specific carrier) -> tenant fallback
+    // - User/Tenant WITH explicit fixed carrier (User > Tenant): strictly enforced
+    // - User/Tenant WITHOUT fixed carrier (Selección Libre / Pool): honors req.body.carrier ('auto' or specific active carrier)
     const authUserCarrierDirect = (!explicitSuperAdminWithoutTenant && authUser)
       ? resolveCarrierNameByRef(authUser.carrierId || authUser.assignedCarrierId || '', activeCarriersForResolve, true)
       : '';
     const defaultAssignedCarrier = userResolution.carrierName || authUserCarrierDirect || tenantResolution.carrierName;
-    let cleanCarrier = callerIsSuperAdmin
-      ? String(carrier || '').trim()
-      : (defaultAssignedCarrier || '');
-    if (callerIsSuperAdmin && !cleanCarrier && defaultAssignedCarrier) {
+    const reqCarrierRaw = String(carrier || '').trim();
+    let cleanCarrier = '';
+    if (callerIsSuperAdmin) {
+      cleanCarrier = reqCarrierRaw || defaultAssignedCarrier || '';
+    } else if (defaultAssignedCarrier) {
       cleanCarrier = defaultAssignedCarrier;
+    } else {
+      cleanCarrier = reqCarrierRaw;
     }
 
     const activePool = activeCarriersForResolve
@@ -8179,9 +8221,6 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     if (cleanCarrier && cleanCarrier !== 'auto' && cleanCarrier !== 'pool') {
       astDbCommands.push(`database put ivr_vars ${cleanDest}_carrier "${cleanCarrier}"`);
       astDbCommands.push(`database put ivr_vars ${formattedDest}_carrier "${cleanCarrier}"`);
-      for (const ext of singleAgentExts) {
-        astDbCommands.push(`database put user_carrier ${ext} "${cleanCarrier}"`);
-      }
     } else {
       astDbCommands.push(`database put ivr_vars ${cleanDest}_carrier ""`);
       astDbCommands.push(`database put ivr_vars ${formattedDest}_carrier ""`);
@@ -8283,28 +8322,61 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       }
     }
 
-    // Sync AstDB variables right before originating (bounded 250ms wait prevents race conditions without stalling)
+    // Sync AstDB variables right before originating (bounded 800ms wait prevents race conditions without stalling)
     if (hasLocalAsterisk && astDbCommands.length > 0) {
       await Promise.race([
         Promise.all(astDbCommands.map((c) => executeAsteriskCommand(c).catch(() => ''))),
-        new Promise((resolve) => setTimeout(resolve, 250)),
+        new Promise((resolve) => setTimeout(resolve, 800)),
       ]);
     }
 
-    // Ensure Asterisk PJSIP configuration has standard transports and valid AORs ready before dialing
+    // Ensure Asterisk PJSIP & Dialplan configurations include all active trunks and FROM_WEB routing before dialing
     try {
       const pjsipPath = '/etc/asterisk/pjsip.conf';
-      if (fs.existsSync(pjsipPath)) {
-        const curContent = fs.readFileSync(pjsipPath, 'utf8');
-        if ((!curContent.includes('type = transport') && !curContent.includes('type=transport')) || curContent.includes('1001-aor')) {
-          const activeExts = lastSyncedExtensions.length > 0 ? lastSyncedExtensions : loadStoredExtensions();
-          const activeCarriers = lastSyncedCarriers.length > 0 ? lastSyncedCarriers : loadStoredCarriers();
-          const fixedPjsip = generateCleanPjsipConf(activeExts, activeCarriers, loadStoredUsers());
-          fs.writeFileSync(pjsipPath, fixedPjsip, 'utf8');
-          fs.writeFileSync(path.join(process.cwd(), 'pjsip.conf'), fixedPjsip, 'utf8');
-          if (hasLocalAsterisk) {
-            exec('asterisk -rx "pjsip reload"', () => {});
-          }
+      const dialplanPath = '/etc/asterisk/extensions.conf';
+      const activeExts = lastSyncedExtensions.length > 0 ? lastSyncedExtensions : loadStoredExtensions();
+      const activeCarriers = lastSyncedCarriers.length > 0 ? lastSyncedCarriers : loadStoredCarriers();
+      const activeUsersList = loadStoredUsers();
+      const slugMap = buildCarrierEndpointSlugMap(activeExts, activeCarriers, activeUsersList);
+      const reloadNeeded: string[] = [];
+
+      if (hasLocalAsterisk || fs.existsSync('/etc/asterisk')) {
+        const curPjsip = fs.existsSync(pjsipPath) ? fs.readFileSync(pjsipPath, 'utf8') : '';
+        const missingTrunkInPjsip = activePool.some((c: any, idx: number) => {
+          const epSlug = slugMap.get(String(c.id || c.name || idx)) || String(c.name || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+          return epSlug && !curPjsip.includes(`[${epSlug}]`);
+        });
+        if (!curPjsip || (!curPjsip.includes('type = transport') && !curPjsip.includes('type=transport')) || curPjsip.includes('1001-aor') || missingTrunkInPjsip) {
+          const fixedPjsip = generateCleanPjsipConf(activeExts, activeCarriers, activeUsersList);
+          await writeAsteriskConfigFile(pjsipPath, fixedPjsip);
+          await writeAsteriskConfigFile(path.join(process.cwd(), 'pjsip.conf'), fixedPjsip);
+          reloadNeeded.push('pjsip reload');
+        }
+
+        const curDialplan = fs.existsSync(dialplanPath) ? fs.readFileSync(dialplanPath, 'utf8') : '';
+        const missingTrunkInDialplan = activePool.some((c: any, idx: number) => {
+          const cSlug = String(c.name || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+          const epSlug = slugMap.get(String(c.id || c.name || idx)) || cSlug;
+          return (cSlug && !curDialplan.includes(`skip_dedicated_${cSlug}_`)) || (epSlug && !curDialplan.includes(epSlug));
+        });
+        if (!curDialplan || !curDialplan.includes('sub-pjsip-outbound') || !curDialplan.includes('FROM_WEB') || missingTrunkInDialplan) {
+          const fixedDialplan = generateCleanDialplanConf(activeCarriers, undefined, {}, activeExts);
+          await writeAsteriskConfigFile(dialplanPath, fixedDialplan);
+          await writeAsteriskConfigFile(path.join(process.cwd(), 'extensions.conf'), fixedDialplan);
+          reloadNeeded.push('dialplan reload');
+        }
+
+        if (reloadNeeded.length > 0 && hasLocalAsterisk) {
+          const bin = getAsteriskBinary();
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(() => resolve(), 3000);
+            exec(reloadNeeded.map((cmd) => `"${bin}" -rx "${cmd}"`).join(' && '), () => {
+              clearTimeout(timer);
+              resolve();
+            });
+          });
+          cachedPjsipEndpoints = null;
+          invalidateCliCache();
         }
       }
     } catch (_) {}
@@ -8410,6 +8482,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     }
 
     const primaryCallingAgent = singleAgentExts[0] || callerLabelExt || '1001';
+    const isPoolRouting = !cleanCarrier || cleanCarrier === 'auto' || cleanCarrier === 'pool';
     const originateVars: Record<string, string> = {
       TARGET_DEST: cleanDest,
       CALL_DEST: cleanDest,
@@ -8417,6 +8490,12 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       __TARGET_NUM: cleanDest,
       __TARGET_DEST: cleanDest,
       __CALL_DEST: cleanDest,
+      FROM_WEB: '1',
+      __FROM_WEB: '1',
+      POOL_ROUTING: isPoolRouting ? '1' : '0',
+      __POOL_ROUTING: isPoolRouting ? '1' : '0',
+      ...(effectiveCidNum ? { CALL_CID_NUM: effectiveCidNum, __CALL_CID_NUM: effectiveCidNum } : {}),
+      ...(effectiveCidName ? { CALL_CID_NAME: effectiveCidName, __CALL_CID_NAME: effectiveCidName } : {}),
       ...(tenantResolution.tenant?.id ? { TENANT_ID: String(tenantResolution.tenant.id), __TENANT_ID: String(tenantResolution.tenant.id) } : {}),
       AUTO_RETRY: shouldAutoRetry ? '1' : '0',
       __AUTO_RETRY: shouldAutoRetry ? '1' : '0',
@@ -8438,32 +8517,55 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       IVR_MODE: enforcedMode || 'press1',
       __IVR_MODE: enforcedMode || 'press1',
       ...(effectiveUserId || authUser?.id ? { CALL_USER_ID: String(effectiveUserId || authUser?.id), __CALL_USER_ID: String(effectiveUserId || authUser?.id) } : {}),
-      ASSIGNED_CARRIER: (cleanCarrier && cleanCarrier !== 'auto' && cleanCarrier !== 'pool') ? cleanCarrier : '',
-      __ASSIGNED_CARRIER: (cleanCarrier && cleanCarrier !== 'auto' && cleanCarrier !== 'pool') ? cleanCarrier : '',
-      OUTBOUND_CARRIER: (cleanCarrier && cleanCarrier !== 'auto' && cleanCarrier !== 'pool') ? cleanCarrier : '',
-      __OUTBOUND_CARRIER: (cleanCarrier && cleanCarrier !== 'auto' && cleanCarrier !== 'pool') ? cleanCarrier : '',
+      ASSIGNED_CARRIER: !isPoolRouting ? cleanCarrier : '',
+      __ASSIGNED_CARRIER: !isPoolRouting ? cleanCarrier : '',
+      OUTBOUND_CARRIER: !isPoolRouting ? cleanCarrier : '',
+      __OUTBOUND_CARRIER: !isPoolRouting ? cleanCarrier : '',
     };
 
     const targetExten = (targetContext === 'from-internal') ? formattedDest : 's';
 
-    amiFastOriginate(channel, targetContext, targetExten, originateCallerId, originateVars)
-      .then((fastResult) => {
-        if (fastResult.success) {
-          console.log(`[FAST ORIGINATE SUCCESS] Llamada enviada a Asterisk vía AMI socket para ${channel} (${cleanDest})`);
-        } else {
-          console.warn('[FAST ORIGINATE FALLBACK] AMI retornó advertencia, disparando fallback:', fastResult.message);
-          fallbackOriginate(channel, targetContext, targetExten, originateCallerId, originateVars);
+    let dispatchOk = false;
+    let dispatchError = '';
+    try {
+      const fastResult = await amiFastOriginate(channel, targetContext, targetExten, originateCallerId, originateVars);
+      if (fastResult.success) {
+        dispatchOk = true;
+        console.log(`[FAST ORIGINATE SUCCESS] Llamada enviada a Asterisk vía AMI socket para ${channel} (${cleanDest})`);
+      } else {
+        console.warn('[FAST ORIGINATE FALLBACK] AMI retornó advertencia, disparando fallback:', fastResult.message);
+        const fbResult = await fallbackOriginate(channel, targetContext, targetExten, originateCallerId, originateVars);
+        dispatchOk = fbResult.success;
+        if (!fbResult.success) {
+          dispatchError = remoteForwardError || fbResult.message || fastResult.message;
         }
-      })
-      .catch((err) => {
-        console.warn('[FAST ORIGINATE EXCEPTION] Ejecutando fallback de llamada:', err.message);
-        fallbackOriginate(channel, targetContext, targetExten, originateCallerId, originateVars);
+      }
+    } catch (err: any) {
+      console.warn('[FAST ORIGINATE EXCEPTION] Ejecutando fallback de llamada:', err?.message || err);
+      const fbResult = await fallbackOriginate(channel, targetContext, targetExten, originateCallerId, originateVars);
+      dispatchOk = fbResult.success;
+      if (!fbResult.success) {
+        dispatchError = remoteForwardError || fbResult.message || err?.message || 'Error originando llamada en Asterisk';
+      }
+    }
+
+    if (!dispatchOk) {
+      callStatusStore.delete(cleanDest);
+      callStatusStore.delete(formattedDest);
+      lastOriginatePayloads.delete(cleanDest);
+      lastOriginatePayloads.delete(formattedDest);
+      recentOriginateRequests.delete(cleanDest);
+      return res.status(502).json({
+        success: false,
+        error: `No se pudo lanzar la llamada en Asterisk (${cleanDest}): ${dispatchError || 'Verifica que Asterisk y AMI estén activos en el VPS.'}`,
       });
+    }
 
     res.json({
       success: true,
       message: `Llamada originada instantáneamente hacia ${cleanDest} con CallerID "${effectiveCidName}" <${effectiveCidNum}>.`,
       channel,
+      carrier: cleanCarrier || 'auto',
       callerId: {
         num: effectiveCidNum,
         name: effectiveCidName,
@@ -9822,6 +9924,39 @@ app.post('/api/app/state', (req, res) => {
         });
         saveStoredUsers(usersWithoutClientMembership);
         lastSyncedUsers = loadStoredUsers();
+      }
+      if (Array.isArray(state.carriers) && state.carriers.length > 0) {
+        const prevCarriers = loadStoredCarriers();
+        const prevByKey = new Map<string, any>();
+        for (const pc of prevCarriers) {
+          if (pc?.id) prevByKey.set(`id:${String(pc.id).toLowerCase()}`, pc);
+          if (pc?.name) prevByKey.set(`name:${String(pc.name).toLowerCase()}`, pc);
+        }
+        const mergedCarriers = state.carriers
+          .filter((c: any) => c && c.name && c.host)
+          .map((c: any) => {
+            const prevC =
+              prevByKey.get(`id:${String(c.id || '').toLowerCase()}`) ||
+              prevByKey.get(`name:${String(c.name || '').toLowerCase()}`);
+            const incomingSec = typeof c.secret === 'string' ? c.secret.trim() : '';
+            const preservedSecret =
+              incomingSec && !/^[*•]+$/.test(incomingSec)
+                ? incomingSec
+                : (prevC?.secret || prevC?.password || '');
+            return {
+              ...(prevC || {}),
+              ...c,
+              ...(preservedSecret ? { secret: preservedSecret } : {}),
+            };
+          });
+        if (mergedCarriers.length > 0) {
+          saveStoredCarriers(mergedCarriers);
+          lastSyncedCarriers = loadStoredCarriers();
+        }
+      }
+      if (Array.isArray(state.extensions) && state.extensions.length > 0) {
+        saveStoredExtensions(state.extensions);
+        lastSyncedExtensions = loadStoredExtensions();
       }
     }
 
@@ -14376,7 +14511,7 @@ app.post('/api/users/sync-sip', requireAdminRole, async (req, res) => {
       prevUser
     );
     if (existingIdx >= 0) {
-      const merged = { ...stored[existingIdx], ...updatedUserObj };
+      const merged = { ...updatedUserObj };
       if ('assignedEntityIds' in targetUser && targetUser.assignedEntityIds === undefined) {
         delete merged.assignedEntityIds;
       }
@@ -14497,16 +14632,20 @@ app.post('/api/users/sync-sip', requireAdminRole, async (req, res) => {
       },
       activeCarriersForUserSync
     );
-    const rawUserCarrier = targetUser.carrierId || targetUser.assignedCarrierId || tenantResForUser.carrierName || '';
-    const resolvedUserCarrier = (rawUserCarrier && rawUserCarrier !== 'auto')
-      ? resolveCarrierNameByRef(rawUserCarrier, activeCarriersForUserSync)
+    const rawExplicitCarrier = String(updatedUserObj.carrierId || updatedUserObj.assignedCarrierId || '').trim();
+    const rawUserCarrier =
+      (rawExplicitCarrier && rawExplicitCarrier !== 'auto' && rawExplicitCarrier !== 'pool' ? rawExplicitCarrier : '') ||
+      tenantResForUser.carrierName ||
+      '';
+    const resolvedUserCarrier = (rawUserCarrier && rawUserCarrier !== 'auto' && rawUserCarrier !== 'pool')
+      ? resolveCarrierNameByRef(rawUserCarrier, activeCarriersForUserSync, true)
       : '';
     for (const tgt of targetsToProvisionInDb) {
       executeAsteriskCommand(`database put reseller_balance ${tgt} "${balance}"`).catch(() => {});
       executeAsteriskCommand(`database put reseller_rate ${tgt} "${ratePerMinute}"`).catch(() => {});
       executeAsteriskCommand(`database put reseller_cutoff ${tgt} "${shouldCutoffOnZero ? '1' : '0'}"`).catch(() => {});
       executeAsteriskCommand(`database deltree extension_cid/${tgt}`).catch(() => {});
-      if (resolvedUserCarrier && resolvedUserCarrier !== 'auto') {
+      if (resolvedUserCarrier && resolvedUserCarrier !== 'auto' && resolvedUserCarrier !== 'pool') {
         executeAsteriskCommand(`database put user_carrier ${tgt} "${resolvedUserCarrier}"`).catch(() => {});
       } else {
         executeAsteriskCommand(`database del user_carrier ${tgt}`).catch(() => {});

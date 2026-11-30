@@ -1870,29 +1870,29 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
   }, [userTenant, carriers, activeUser?.carrierId, activeUser?.assignedCarrierId]);
 
   const [selectedCarrierName, setSelectedCarrierName] = useState<string>('auto');
-  const lastCarrierInitUserRef = useRef<string>('');
+  const lastCarrierInitKeyRef = useRef<string>('');
+  const hasFixedAssignedCarrier = !isSuperAdmin && Boolean(defaultAssignedCarrier);
 
   const assignedClientCarrierName = defaultAssignedCarrier
     ? defaultAssignedCarrier.name
-    : (enabledCarriers[0]?.name || 'auto');
+    : 'auto';
 
   useEffect(() => {
     const uid = activeUser?.id || '';
-    if (uid && lastCarrierInitUserRef.current !== uid) {
-      lastCarrierInitUserRef.current = uid;
+    const initKey = `${uid}:${activeUser?.carrierId || ''}:${activeUser?.assignedCarrierId || ''}:${userTenant?.carrierId || ''}:${isSuperAdmin ? '1' : '0'}`;
+    if (uid && lastCarrierInitKeyRef.current !== initKey) {
+      lastCarrierInitKeyRef.current = initKey;
       if (defaultAssignedCarrier) {
         setSelectedCarrierName(defaultAssignedCarrier.name);
-      } else if (!isSuperAdmin && enabledCarriers[0]?.name) {
-        setSelectedCarrierName(enabledCarriers[0].name);
       } else {
         setSelectedCarrierName('auto');
       }
     }
-  }, [activeUser?.id, defaultAssignedCarrier, isSuperAdmin, enabledCarriers]);
+  }, [activeUser?.id, activeUser?.carrierId, activeUser?.assignedCarrierId, userTenant?.carrierId, defaultAssignedCarrier, isSuperAdmin]);
 
-  const effectiveSelectedCarrier = isSuperAdmin
-    ? selectedCarrierName || 'auto'
-    : assignedClientCarrierName;
+  const effectiveSelectedCarrier = hasFixedAssignedCarrier
+    ? assignedClientCarrierName
+    : (selectedCarrierName || 'auto');
   const activeCarrierObj =
     (effectiveSelectedCarrier !== 'auto'
       ? carriers.find(
@@ -3534,9 +3534,9 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
             <div className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
               <div className="text-[10px] text-slate-400 uppercase font-mono font-bold flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>{isSuperAdmin ? 'Troncal SIP Saliente' : 'Ruta Saliente'}</span>
+                <span>{!hasFixedAssignedCarrier ? 'Troncal SIP Saliente' : 'Ruta Saliente Fija'}</span>
               </div>
-              {isSuperAdmin ? (
+              {!hasFixedAssignedCarrier ? (
                 <select
                   id="select-banner-carrier"
                   value={selectedCarrierName}
@@ -3554,7 +3554,7 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
               ) : (
                 <div
                   className="mt-1 flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-xs text-emerald-400 font-mono font-bold"
-                  title="Ruta saliente asignada por el Administrador (los clientes no pueden cambiar de carrier)"
+                  title="Ruta saliente asignada por el Administrador"
                 >
                   <Lock className="w-3 h-3 text-amber-400 shrink-0" />
                   <span>⭐ {activeCarrier}</span>
@@ -5569,15 +5569,15 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
               <div className="space-y-3 text-xs">
                 <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
                   <div className="text-[10px] text-slate-400 font-mono font-bold mb-1 flex items-center justify-between">
-                    <span>{isSuperAdmin ? 'Troncal SIP Saliente' : 'Ruta Saliente (Asignada por Admin)'}</span>
-                    {!isSuperAdmin && (
+                    <span>{!hasFixedAssignedCarrier ? 'Troncal SIP Saliente' : 'Ruta Saliente (Asignada por Admin)'}</span>
+                    {hasFixedAssignedCarrier && (
                       <span className="inline-flex items-center gap-1 text-[9px] font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded">
                         <Lock className="w-2.5 h-2.5" />
                         Fija
                       </span>
                     )}
                   </div>
-                  {isSuperAdmin ? (
+                  {!hasFixedAssignedCarrier ? (
                     <select
                       value={selectedCarrierName}
                       onChange={(e) => setSelectedCarrierName(e.target.value)}
@@ -5594,7 +5594,7 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
                   ) : (
                     <div
                       className="w-full bg-slate-950 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-emerald-400 font-mono font-bold flex items-center gap-1.5"
-                      title="Los clientes no pueden cambiar de carrier"
+                      title="Ruta saliente fija asignada por el Administrador"
                     >
                       <Lock className="w-3 h-3 text-amber-400 shrink-0" />
                       <span>⭐ {activeCarrier}</span>

@@ -193,10 +193,28 @@ export const UsersTab: React.FC<UsersTabProps> = ({
     };
   }, [refreshMasterEntities]);
 
-  // Modals for MicroSIP setup and scripts assignment
+  // Modals for MicroSIP setup, scripts assignment, and carrier assignment
   const [microsipModalUser, setMicrosipModalUser] = useState<SystemUser | null>(null);
   const [scriptsModalUser, setScriptsModalUser] = useState<SystemUser | null>(null);
   const [scriptsModalSelectedIds, setScriptsModalSelectedIds] = useState<string[]>([]);
+  const [carrierModalUser, setCarrierModalUser] = useState<SystemUser | null>(null);
+  const [carrierModalSelectedId, setCarrierModalSelectedId] = useState<string>('auto');
+
+  const toCarrierSlug = (raw: string) =>
+    String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+
+  const findCarrierByRef = (rawRef?: string): CarrierTrunk | undefined => {
+    const cleanRef = String(rawRef || '').trim();
+    if (!cleanRef || cleanRef.toLowerCase() === 'auto' || cleanRef.toLowerCase() === 'pool') return undefined;
+    const slugRef = toCarrierSlug(cleanRef);
+    return carriers.find(
+      (c) =>
+        c.id === cleanRef ||
+        c.name === cleanRef ||
+        c.name.replace(/\s+/g, '_') === cleanRef ||
+        toCarrierSlug(c.name) === slugRef
+    );
+  };
 
   const [permissions, setPermissions] = useState<UserPermissions>({
     canManageExtensions: false,
@@ -397,16 +415,8 @@ export const UsersTab: React.FC<UsersTabProps> = ({
     setFormRole(user.role);
     setFormAccountType(user.accountType || (user.role === 'reseller_client' ? 'reseller_client' : 'agent'));
     const rawUserCarrier = user.carrierId || user.assignedCarrierId || '';
-    const matchedCarrierForSelect = rawUserCarrier
-      ? carriers.find(
-          (c) =>
-            c.id === rawUserCarrier ||
-            c.name === rawUserCarrier ||
-            c.name.replace(/\s+/g, '_') === rawUserCarrier ||
-            c.name.toLowerCase().replace(/[^a-z0-9_]/g, '_') === rawUserCarrier.toLowerCase().replace(/[^a-z0-9_]/g, '_')
-        )
-      : null;
-    setFormCarrierId(matchedCarrierForSelect ? matchedCarrierForSelect.name.replace(/\s+/g, '_') : (rawUserCarrier || 'auto'));
+    const matchedCarrierForSelect = findCarrierByRef(rawUserCarrier);
+    setFormCarrierId(matchedCarrierForSelect ? toCarrierSlug(matchedCarrierForSelect.name) : (rawUserCarrier || 'auto'));
     setFormTenantId(user.tenantId || '');
     setFormStatus(user.status);
     setSelectedExts(user.assignedExtensions);
@@ -465,20 +475,42 @@ export const UsersTab: React.FC<UsersTabProps> = ({
 
   const handleSaveUserScripts = () => {
     if (!scriptsModalUser) return;
-    const isGlobalSuperAdmin = scriptsModalUser.role === 'admin' && !scriptsModalUser.tenantId;
+    const isGlobalSuperAdminTarget = scriptsModalUser.role === 'admin' && !scriptsModalUser.tenantId;
     const updatedUser: SystemUser = {
       ...scriptsModalUser,
-      assignedEntityIds: isGlobalSuperAdmin ? undefined : [...scriptsModalSelectedIds],
+      assignedEntityIds: isGlobalSuperAdminTarget ? undefined : [...scriptsModalSelectedIds],
     };
     onUpdateUser(updatedUser);
-    fetch('/api/users/sync-sip', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user: updatedUser }),
-    }).catch(() => {});
     setSyncFeedback(`✓ Guiones actualizados para ${scriptsModalUser.name} (${scriptsModalSelectedIds.length} activos asignados).`);
     setTimeout(() => setSyncFeedback(null), 4000);
     setScriptsModalUser(null);
+  };
+
+  const handleOpenUserCarrierModal = (user: SystemUser) => {
+    setCarrierModalUser(user);
+    const rawUserCarrier = user.carrierId || user.assignedCarrierId || '';
+    const matched = findCarrierByRef(rawUserCarrier);
+    setCarrierModalSelectedId(matched ? toCarrierSlug(matched.name) : (rawUserCarrier && rawUserCarrier !== 'auto' ? rawUserCarrier : 'auto'));
+  };
+
+  const handleSaveUserCarrier = () => {
+    if (!carrierModalUser) return;
+    const isPool = !carrierModalSelectedId || carrierModalSelectedId === 'auto' || carrierModalSelectedId === 'pool';
+    const matched = isPool ? undefined : findCarrierByRef(carrierModalSelectedId);
+    const cleanCarrierVal = isPool ? '' : (matched ? toCarrierSlug(matched.name) : carrierModalSelectedId);
+    const updatedUser: SystemUser = {
+      ...carrierModalUser,
+      carrierId: cleanCarrierVal,
+      assignedCarrierId: cleanCarrierVal,
+    };
+    onUpdateUser(updatedUser);
+    setSyncFeedback(
+      isPool
+        ? `✓ ${carrierModalUser.name} quedó con Selección Libre / Pool Automático.`
+        : `✓ Carrier "${matched?.name || cleanCarrierVal}" asignado a ${carrierModalUser.name} y sincronizado con Asterisk.`
+    );
+    setTimeout(() => setSyncFeedback(null), 5000);
+    setCarrierModalUser(null);
   };
 
   const toggleExtensionAssignment = (extNum: string) => {
@@ -547,8 +579,8 @@ export const UsersTab: React.FC<UsersTabProps> = ({
       role: finalRole,
       accountType: formAccountType,
       cutoffOnZero: false,
-      carrierId: formCarrierId === 'auto' ? undefined : formCarrierId,
-      assignedCarrierId: formCarrierId === 'auto' ? undefined : formCarrierId,
+      carrierId: formCarrierId === 'auto' ? '' : formCarrierId,
+      assignedCarrierId: formCarrierId === 'auto' ? '' : formCarrierId,
       tenantId: formTenantId ? formTenantId : undefined,
       assignedExtensions: selectedExts,
       assignedEntityIds: targetIsGlobalSuperAdmin ? undefined : [...formAssignedEntityIds],
@@ -1041,17 +1073,42 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                 <div className="py-1.5 px-2 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between text-xs mb-2">
                   <span className="text-slate-400 font-medium flex items-center gap-1.5 text-[11px]">
                     <Network className="w-3.5 h-3.5 text-sky-400" />
-                    <span>Ruta Predeterminada:</span>
+                    <span>Carrier Saliente:</span>
                   </span>
-                  {user.carrierId ? (
-                    <span className="text-[10px] font-mono font-bold text-sky-300 bg-sky-950/80 px-2 py-0.5 rounded border border-sky-500/40">
-                      📡 {user.carrierId} (libre)
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-emerald-300 font-medium bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
-                      🌐 Selección Libre de Ruta
-                    </span>
-                  )}
+                  {(() => {
+                    const userRawCarrier = user.carrierId || user.assignedCarrierId || '';
+                    const userCarrierObj = findCarrierByRef(userRawCarrier);
+                    const userTenantObj = user.tenantId ? tenants.find((t) => t.id === user.tenantId) : null;
+                    const tenantCarrierObj = !userRawCarrier && userTenantObj?.carrierId ? findCarrierByRef(userTenantObj.carrierId) : undefined;
+                    const effectiveObj = userCarrierObj || tenantCarrierObj;
+                    const effectiveRaw = userRawCarrier || (!userRawCarrier && userTenantObj?.carrierId && userTenantObj.carrierId !== 'auto' ? userTenantObj.carrierId : '');
+                    return (
+                      <div className="flex items-center gap-1.5">
+                        {userRawCarrier ? (
+                          <span className="text-[10px] font-mono font-bold text-sky-300 bg-sky-950/80 px-2 py-0.5 rounded border border-sky-500/40">
+                            🔒 {effectiveObj ? effectiveObj.name : effectiveRaw}
+                            {effectiveObj && (effectiveObj.enabled === false || effectiveObj.status === 'disabled') ? ' (Inactivo)' : ''}
+                          </span>
+                        ) : effectiveRaw ? (
+                          <span className="text-[10px] font-mono font-bold text-indigo-300 bg-indigo-950/80 px-2 py-0.5 rounded border border-indigo-500/40">
+                            🏢 {effectiveObj ? effectiveObj.name : effectiveRaw}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-emerald-300 font-medium bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
+                            🌐 Selección Libre (Pool)
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenUserCarrierModal(user)}
+                          className="text-[10px] font-bold text-sky-300 hover:text-sky-200 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 px-2 py-0.5 rounded transition-colors cursor-pointer"
+                          title="Asignar o cambiar el Carrier SIP de este usuario"
+                        >
+                          Cambiar
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Assigned Call Center Badge */}
@@ -1240,6 +1297,15 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                       <span>Membresía</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenUserCarrierModal(user)}
+                    className="px-2 py-1 rounded text-[11px] font-semibold text-cyan-300 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 transition-colors flex items-center gap-1 cursor-pointer"
+                    title="Asignar Carrier / Troncal SIP saliente a este usuario"
+                  >
+                    <Network className="w-3.5 h-3.5" />
+                    <span>Carrier</span>
+                  </button>
                   {!(user.role === 'admin' && !user.tenantId) && (
                     <button
                       type="button"
@@ -1504,14 +1570,14 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                 <div className="flex justify-between items-center">
                   <label className="text-slate-200 font-semibold flex items-center gap-1.5 text-xs">
                     <Network className="w-4 h-4 text-sky-400" />
-                    <span>Ruta Saliente Predeterminada (Opcional)</span>
+                    <span>Carrier / Troncal SIP Asignada (Cualquier Rol)</span>
                   </label>
                   <span className="text-[10px] text-sky-300 font-mono bg-sky-500/20 px-2 py-0.5 rounded border border-sky-500/30">
-                    El cliente elige ruta
+                    {formCarrierId === 'auto' ? 'Pool / Selección Libre' : 'Carrier Fijo'}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Ruta inicial sugerida; el cliente podrá elegir libremente entre las rutas salientes activas al lanzar llamadas.
+                  Si eliges un Carrier específico, todas las llamadas de este usuario (web y MicroSIP) saldrán por esa troncal. Si dejas Pool Automático, podrá elegir ruta en el marcador o usar failover (salvo que su Call Center tenga una troncal fija).
                 </p>
 
                 <select
@@ -1519,19 +1585,20 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                   onChange={(e) => setFormCarrierId(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-xs focus:outline-none focus:border-sky-400 font-mono"
                 >
-                  <option value="auto">🌐 Automático / Pool General (Failover estándar entre troncales activas)</option>
+                  <option value="auto">🌐 Selección Libre / Pool Automático (Sin carrier fijo)</option>
                   {carriers.map((c) => {
-                    const cSlug = c.name.replace(/\s+/g, '_');
+                    const cSlug = toCarrierSlug(c.name);
+                    const isDisabled = c.enabled === false || c.status === 'disabled';
                     return (
                       <option key={c.id} value={cSlug}>
-                        📡 {c.name} ({c.host}:{c.port || 5060}) {c.status === 'reachable' ? '● En línea' : ''}
+                        📡 {c.name} ({c.host}:{c.port || 5060}){isDisabled ? ' [Deshabilitado]' : c.status === 'reachable' ? ' ● En línea' : ''}
                       </option>
                     );
                   })}
                 </select>
                 {formCarrierId !== 'auto' && (
                   <p className="text-[10px] text-emerald-400 font-medium">
-                    ✓ Ruta predeterminada sugerida: <strong className="font-mono text-white">{formCarrierId}</strong> (el cliente puede cambiarla en el marcador).
+                    ✓ Carrier asignado al usuario: <strong className="font-mono text-white">{findCarrierByRef(formCarrierId)?.name || formCarrierId}</strong>
                   </p>
                 )}
               </div>
@@ -2299,6 +2366,124 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                 className="px-5 py-2 rounded-xl text-xs font-black text-slate-950 bg-sky-400 hover:bg-sky-300 transition-colors shadow-lg shadow-sky-500/20 cursor-pointer"
               >
                 Guardar Guiones del Usuario
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Asignar Carrier SIP a Cualquier Usuario */}
+      {carrierModalUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-cyan-500/40 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <Network className="w-5 h-5 text-cyan-400" />
+                <div>
+                  <h3 className="font-bold text-white text-base">
+                    Carrier SIP para: {carrierModalUser.name}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Asigna una troncal exclusiva o déjalo en Selección Libre (Pool Automático).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCarrierModalUser(null)}
+                className="text-slate-400 hover:text-white text-sm px-2 py-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              <label
+                className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                  carrierModalSelectedId === 'auto'
+                    ? 'bg-emerald-950/40 border-emerald-500/50 text-white'
+                    : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="radio"
+                    name="user-carrier-choice"
+                    checked={carrierModalSelectedId === 'auto'}
+                    onChange={() => setCarrierModalSelectedId('auto')}
+                    className="text-emerald-500 focus:ring-emerald-500 bg-slate-950"
+                  />
+                  <div>
+                    <div className="text-xs font-bold">🌐 Selección Libre / Pool Automático</div>
+                    <div className="text-[10px] text-slate-400">
+                      Usa el pool general o hereda el carrier de su Call Center si aplica.
+                    </div>
+                  </div>
+                </div>
+              </label>
+
+              {carriers.length === 0 ? (
+                <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-xs text-amber-200">
+                  No hay Carriers creados todavía. Agrega primero una troncal en la pestaña <strong>Carriers / Trunks SIP</strong>.
+                </div>
+              ) : (
+                carriers.map((c) => {
+                  const cSlug = toCarrierSlug(c.name);
+                  const isSelected = carrierModalSelectedId === cSlug || carrierModalSelectedId === c.id || carrierModalSelectedId === c.name;
+                  const isDisabled = c.enabled === false || c.status === 'disabled';
+                  return (
+                    <label
+                      key={c.id}
+                      className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                        isSelected
+                          ? 'bg-cyan-950/40 border-cyan-500/50 text-white'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <input
+                          type="radio"
+                          name="user-carrier-choice"
+                          checked={isSelected}
+                          onChange={() => setCarrierModalSelectedId(cSlug)}
+                          className="text-cyan-500 focus:ring-cyan-500 bg-slate-950"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">📡 {c.name}</div>
+                          <div className="text-[10px] text-slate-400 font-mono truncate">
+                            {c.host}:{c.port || 5060} · {c.authType === 'ip_auth' ? 'IP Auth' : 'SIP Reg'}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                          isDisabled
+                            ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                            : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                        }`}
+                      >
+                        {isDisabled ? 'Inactivo' : 'Activo'}
+                      </span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setCarrierModalUser(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveUserCarrier}
+                className="px-5 py-2 rounded-xl text-xs font-black text-slate-950 bg-cyan-400 hover:bg-cyan-300 transition-colors shadow-lg shadow-cyan-500/20 cursor-pointer"
+              >
+                Guardar Carrier
               </button>
             </div>
           </div>

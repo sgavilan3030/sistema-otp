@@ -1820,15 +1820,28 @@ export default function App() {
   };
 
   const handleUpdateUser = (updatedUser: SystemUser) => {
-    const updatedUsersList = users.map((u) => (u.id === updatedUser.id ? updatedUser : u));
-    setUsers(updatedUsersList);
-    const cleanUser = String(updatedUser.username || updatedUser.email.split('@')[0]).trim().toLowerCase().replace(/[^a-z0-9_\-]/g, '');
+    const rawCarrier = String(updatedUser.carrierId ?? updatedUser.assignedCarrierId ?? '').trim();
+    const isPoolCarrier = !rawCarrier || rawCarrier.toLowerCase() === 'auto' || rawCarrier.toLowerCase() === 'pool';
+    const normalizedUserForState: SystemUser = {
+      ...updatedUser,
+      carrierId: isPoolCarrier ? undefined : rawCarrier,
+      assignedCarrierId: isPoolCarrier ? undefined : rawCarrier,
+    };
+    const payloadUserForServer = {
+      ...normalizedUserForState,
+      carrierId: isPoolCarrier ? '' : rawCarrier,
+      assignedCarrierId: isPoolCarrier ? '' : rawCarrier,
+    };
 
-    if (cleanUser && updatedUser.password) {
+    const updatedUsersList = users.map((u) => (u.id === normalizedUserForState.id ? normalizedUserForState : u));
+    setUsers(updatedUsersList);
+    const cleanUser = String(normalizedUserForState.username || normalizedUserForState.email.split('@')[0]).trim().toLowerCase().replace(/[^a-z0-9_\-]/g, '');
+
+    if (cleanUser && normalizedUserForState.password) {
       setExtensions((prevExts) => {
         const updatedExts = prevExts.map((e) => {
           if (e.extension.toLowerCase() === cleanUser) {
-            return { ...e, secret: updatedUser.password, name: updatedUser.name };
+            return { ...e, secret: normalizedUserForState.password, name: normalizedUserForState.name };
           }
           return e;
         });
@@ -1840,9 +1853,15 @@ export default function App() {
       fetch('/api/users/sync-sip', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user: updatedUser }),
+        body: JSON.stringify({ user: payloadUserForServer }),
       })
-        .then(() => fetch('/api/asterisk/extensions'))
+        .then(async (r) => {
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || d?.success === false) {
+            showToast(d?.error || `No se pudo sincronizar ${normalizedUserForState.name} en Asterisk.`, 'error');
+          }
+          return fetch('/api/asterisk/extensions');
+        })
         .then((r) => (r && r.ok ? r.json() : null))
         .then((extData) => {
           if (extData?.success && Array.isArray(extData.extensions) && extData.extensions.length > 0) {
@@ -1850,11 +1869,13 @@ export default function App() {
             try { localStorage.setItem('ast20_extensions', JSON.stringify(extData.extensions)); } catch (_) {}
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          showToast(`Error de conexión al sincronizar ${normalizedUserForState.name} con Asterisk.`, 'error');
+        });
     }
 
-    addLog('SYSTEM', `[USUARIOS] Permisos y credenciales PJSIP actualizadas para: ${updatedUser.name}`);
-    showToast(`Usuario ${updatedUser.name} actualizado en Asterisk.`);
+    addLog('SYSTEM', `[USUARIOS] Configuración y carrier PJSIP actualizados para: ${normalizedUserForState.name}`);
+    showToast(`Usuario ${normalizedUserForState.name} actualizado en Asterisk.`);
   };
 
   const handleDeleteUser = (userId: string) => {
