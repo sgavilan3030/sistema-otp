@@ -203,6 +203,7 @@ export interface CapturedOtpRecord {
   status?: 'valid' | 'invalid' | 'pending';
   agent?: string;
   tenantId?: string; // ID del Call Center / Tenant propietario para aislamiento de base de datos
+  userId?: string; // ID del usuario propietario de la llamada
 }
 
 export interface ProductionTarget {
@@ -349,6 +350,9 @@ export interface SystemUser {
   assignedEntityIds?: string[]; // Guiones / Entidades a Simular permitidos específicamente para este usuario
   assignedCallFlowMode?: CallFlowMode; // Plan de marcación principal asignado por el Administrador
   allowedCallFlowModes?: CallFlowMode[]; // Planes de marcación permitidos por el Administrador
+  telegramChatId?: string; // Chat ID de Telegram del usuario para recibir y aprobar OTPs
+  telegramEnabled?: boolean; // Si recibe alertas OTP en su Telegram
+  telegramNotifyPress1?: boolean; // Si recibe también alerta cuando el cliente presiona 1
   membership?: MembershipInfo;
   effectiveMembership?: EffectiveMembershipStatus;
 }

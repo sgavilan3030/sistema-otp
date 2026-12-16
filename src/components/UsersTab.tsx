@@ -38,6 +38,7 @@ import {
   BookOpen,
   Crown,
   CalendarCheck,
+  Send,
 } from 'lucide-react';
 
 interface UsersTabProps {
@@ -101,6 +102,9 @@ export const UsersTab: React.FC<UsersTabProps> = ({
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const [formActivationMode, setFormActivationMode] = useState<'initial_month' | 'demo_1_day' | 'none'>('initial_month');
   const [formActivationPriceStr, setFormActivationPriceStr] = useState<string>('');
+  const [formTelegramChatId, setFormTelegramChatId] = useState<string>('');
+  const [formTelegramEnabled, setFormTelegramEnabled] = useState<boolean>(true);
+  const [formTelegramNotifyPress1, setFormTelegramNotifyPress1] = useState<boolean>(false);
 
   // Real active IVR scripts/entities list (loaded ONLY from Admin's active scripts)
   const readLocalActiveEntities = useCallback((): { id: string; name: string; subtitle?: string }[] => {
@@ -397,6 +401,9 @@ export const UsersTab: React.FC<UsersTabProps> = ({
     setFormAllowedCallFlowModes(['press1']);
     setFormActivationMode('initial_month');
     setFormActivationPriceStr('');
+    setFormTelegramChatId('');
+    setFormTelegramEnabled(true);
+    setFormTelegramNotifyPress1(false);
     // Standalone non-Call-Center clients default to next free 2001+ extension
     const nextClientExt = getNextClientExtension2001();
     setSelectedExts([nextClientExt]);
@@ -450,6 +457,9 @@ export const UsersTab: React.FC<UsersTabProps> = ({
         : [primaryFlow];
     setFormAssignedCallFlowMode(primaryFlow);
     setFormAllowedCallFlowModes(Array.from(new Set<CallFlowMode>([primaryFlow, ...rawAllowedFlows])));
+    setFormTelegramChatId(user.telegramChatId || '');
+    setFormTelegramEnabled(user.telegramEnabled !== false);
+    setFormTelegramNotifyPress1(Boolean(user.telegramNotifyPress1));
     setIsModalOpen(true);
   };
 
@@ -588,6 +598,9 @@ export const UsersTab: React.FC<UsersTabProps> = ({
       allowedCallFlowModes: targetIsGlobalSuperAdmin ? undefined : normalizedAllowedFlows,
       permissions: effectivePermissions,
       status: formStatus,
+      telegramChatId: formTelegramChatId.trim() || '',
+      telegramEnabled: formTelegramEnabled,
+      telegramNotifyPress1: formTelegramNotifyPress1,
       avatarColor: editingUser?.avatarColor || randomColor,
       createdAt: editingUser?.createdAt || new Date().toISOString().split('T')[0],
       lastLogin: editingUser?.lastLogin || 'Pendiente primer inicio',
@@ -2014,6 +2027,56 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Telegram OTP (Opcional por usuario) */}
+              <div className="p-3.5 rounded-lg bg-sky-950/20 border border-sky-500/35 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-sky-300 font-semibold flex items-center gap-1.5 text-xs">
+                    <Send className="w-4 h-4 text-sky-400" />
+                    <span>Bot OTP por Telegram (Opcional)</span>
+                  </label>
+                  <span className="text-[10px] text-sky-300 font-mono bg-sky-500/15 px-2 py-0.5 rounded border border-sky-500/30">
+                    Solo sus propios OTPs
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300">
+                  Si este usuario vincula su <strong>Chat ID de Telegram</strong> (enviando <code className="text-sky-300">/id</code> al bot), recibirá y podrá aprobar/rechazar únicamente los códigos OTP de sus propias llamadas.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                  <div>
+                    <label className="block text-[11px] text-slate-300 font-semibold mb-1">
+                      Telegram Chat ID (Numérico)
+                    </label>
+                    <input
+                      type="text"
+                      value={formTelegramChatId}
+                      onChange={(e) => setFormTelegramChatId(e.target.value.replace(/[^0-9-]/g, ''))}
+                      placeholder="Ej: 123456789"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sky-200 font-mono text-xs focus:outline-none focus:border-sky-400"
+                    />
+                  </div>
+                  <div className="space-y-1.5 pt-1 sm:pt-4">
+                    <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formTelegramEnabled}
+                        onChange={(e) => setFormTelegramEnabled(e.target.checked)}
+                        className="rounded bg-slate-900 border-slate-700 text-sky-500 focus:ring-0"
+                      />
+                      <span>Enviar códigos OTP a su Telegram</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formTelegramNotifyPress1}
+                        onChange={(e) => setFormTelegramNotifyPress1(e.target.checked)}
+                        className="rounded bg-slate-900 border-slate-700 text-sky-500 focus:ring-0"
+                      />
+                      <span>Avisar también cuando marquen 1</span>
+                    </label>
+                  </div>
                 </div>
               </div>
 

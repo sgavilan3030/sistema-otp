@@ -300,6 +300,7 @@ export default function App() {
       ? activeU.assignedExtensions.map((x: string) => String(x).trim()).filter(Boolean)
       : [];
     const params = new URLSearchParams();
+    params.set('ownOnly', '1');
     if (activeU?.tenantId) params.set('tenantId', activeU.tenantId);
     if (activeU?.role !== 'admin' && assignedExts.length > 0) {
       params.set('extensions', assignedExts.join(','));
@@ -312,9 +313,47 @@ export default function App() {
     };
   }, [users, currentUserId]);
 
+  const isOwnedByActiveUser = useCallback((item: any, activeU: any, assignedExts: string[]) => {
+    if (!item || !activeU) return false;
+    if (activeU.tenantId && item.tenantId && String(item.tenantId) !== String(activeU.tenantId)) {
+      return false;
+    }
+    if (!activeU.tenantId && item.tenantId && !(activeU.role === 'admin' && !activeU.tenantId)) {
+      return false;
+    }
+    // Propiedad estricta: si el registro/llamada tiene userId, únicamente su propietario puede verlo
+    if (item.userId) {
+      return Boolean(activeU.id && String(item.userId) === String(activeU.id));
+    }
+    // Sin userId: exigir extensión asignada explícita (nunca ringall ni vacío)
+    if (assignedExts.length === 0) return false;
+    const recAgent = item.agent ? String(item.agent).trim() : '';
+    if (recAgent && recAgent !== 'ringall' && recAgent !== 'all') {
+      return recAgent.split('&').some((ext: string) => assignedExts.includes(ext.trim()));
+    }
+    const recNum = item.number ? String(item.number).trim() : '';
+    return Boolean(recNum && assignedExts.includes(recNum));
+  }, []);
+
   const isRefreshingTelemetryRef = useRef<boolean>(false);
   const lastLiveCallsSigRef = useRef<string>('');
   const lastOtpRecordsSigRef = useRef<string>('');
+
+  const clearLiveTelemetryState = useCallback(() => {
+    lastLiveCallsSigRef.current = '';
+    lastOtpRecordsSigRef.current = '';
+    seenGlobalCancelPress1Ref.current.clear();
+    setGlobalLiveCalls([]);
+    setGlobalOtpRecords([]);
+    setGlobalOtpAlert(null);
+    setActiveCallCount(0);
+    setDismissedOtpKey('');
+    setDismissedCancelPress1Keys([]);
+  }, []);
+
+  useEffect(() => {
+    clearLiveTelemetryState();
+  }, [currentUserId, clearLiveTelemetryState]);
 
   const refreshLiveTelemetry = useCallback(async () => {
     if (isRefreshingTelemetryRef.current) return;
@@ -329,15 +368,16 @@ export default function App() {
       if (callsRes.ok) {
         const data = await callsRes.json();
         if (data.success && Array.isArray(data.calls)) {
-          const callsSig = data.calls.map((c: any) => `${c.id}:${c.status}:${c.agent}:${c.isOnHold}:${c.digit || ''}:${c.pressed1At || ''}:${c.otpStatus || ''}:${c.capturedOtp || ''}`).join('|');
-          const running = data.calls.filter((c: any) => c.status !== 'ended').length;
+          const ownedCalls = data.calls.filter((c: any) => isOwnedByActiveUser(c, activeU, assignedExts));
+          const callsSig = ownedCalls.map((c: any) => `${c.id}:${c.status}:${c.agent}:${c.isOnHold}:${c.digit || ''}:${c.pressed1At || ''}:${c.otpStatus || ''}:${c.capturedOtp || ''}`).join('|');
+          const running = ownedCalls.filter((c: any) => c.status !== 'ended').length;
           // Only trigger full state re-render if call list/status changed OR calls are active (duration tick)
           if (callsSig !== lastLiveCallsSigRef.current || running > 0) {
             lastLiveCallsSigRef.current = callsSig;
-            setGlobalLiveCalls(data.calls);
+            setGlobalLiveCalls(ownedCalls);
             setGlobalLiveCallsUpdatedAt(Date.now());
           }
-          const press1Calls = data.calls.filter(
+          const press1Calls = ownedCalls.filter(
             (c: any) =>
               c.status !== 'ended' &&
               c.status !== 'machine' &&
@@ -371,25 +411,8 @@ export default function App() {
       if (otpRes.ok) {
         const otpData = await otpRes.json();
         if (otpData.success && Array.isArray(otpData.records)) {
-          let recs = otpData.records;
-          if (activeU?.tenantId) {
-            recs = recs.filter((r: any) => !r.tenantId || r.tenantId === activeU.tenantId);
-          }
-          if (activeU?.role !== 'admin' && assignedExts.length > 0) {
-            recs = recs.filter((r: any) => {
-              if (r.userId && activeU?.id && String(r.userId) === String(activeU.id)) return true;
-              const recAgent = r.agent ? String(r.agent).trim() : '';
-              if (recAgent && recAgent !== 'ringall' && recAgent !== 'all') {
-                return recAgent.split('&').some((ext: string) => assignedExts.includes(ext.trim()));
-              }
-              if ((!recAgent || recAgent === 'ringall' || recAgent === 'all') && activeU?.tenantId && r.tenantId === activeU.tenantId) {
-                return true;
-              }
-              const recNum = r.number ? String(r.number).trim() : '';
-              return recNum ? assignedExts.includes(recNum) : false;
-            });
-          }
-          const otpSig = recs.map((r: any) => `${r.id}:${r.otp}:${r.status}:${r.agent || ''}`).join('|');
+          const recs = otpData.records.filter((r: any) => isOwnedByActiveUser(r, activeU, assignedExts));
+          const otpSig = recs.map((r: any) => `${r.id}:${r.otp}:${r.status}:${r.agent || ''}:${r.userId || ''}`).join('|');
           if (otpSig !== lastOtpRecordsSigRef.current) {
             lastOtpRecordsSigRef.current = otpSig;
             setGlobalOtpRecords(recs);
@@ -414,7 +437,7 @@ export default function App() {
     finally {
       isRefreshingTelemetryRef.current = false;
     }
-  }, [getActiveIsolationScope, dismissedOtpKey]);
+  }, [getActiveIsolationScope, isOwnedByActiveUser, dismissedOtpKey]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -2033,6 +2056,7 @@ export default function App() {
   const handleLogout = () => {
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     clearAuthToken();
+    clearLiveTelemetryState();
     isStateLoadedRef.current = false;
     isTenantsHydratedRef.current = false;
     lastUserStateVersionRef.current = -1;
@@ -2049,6 +2073,7 @@ export default function App() {
   };
 
   const handleLoginSuccess = async (user: SystemUser) => {
+    clearLiveTelemetryState();
     setUsers((prev) => {
       const exists = prev.some((u) => u.id === user.id || u.username === user.username);
       return exists
@@ -2137,6 +2162,7 @@ export default function App() {
 
     const onUnauthorized = () => {
       clearAuthToken();
+      clearLiveTelemetryState();
       isStateLoadedRef.current = false;
       isTenantsHydratedRef.current = false;
       lastUserStateVersionRef.current = -1;

@@ -184,12 +184,30 @@ export const LiveCallsTab: React.FC<LiveCallsTabProps> = ({
     } catch (_) {}
   };
 
+  useEffect(() => {
+    seenPendingKeysRef.current.clear();
+    seenCancelPress1Ref.current.clear();
+    initialOtpLoadRef.current = true;
+    setLiveCalls([]);
+    setOtpRecords([]);
+  }, [currentUser?.id]);
+
   // Sync live calls directly from centralized polling in App.tsx & alert on Press-1 across all modes
   useEffect(() => {
     if (Array.isArray(globalLiveCalls)) {
-      setLiveCalls(globalLiveCalls);
+      const assignedExts = Array.isArray(currentUser?.assignedExtensions)
+        ? currentUser.assignedExtensions.map((x) => String(x).trim()).filter(Boolean)
+        : [];
+      const ownedCalls = globalLiveCalls.filter((c: any) => {
+        if (!currentUser) return false;
+        if (c.userId) return Boolean(currentUser.id && String(c.userId) === String(currentUser.id));
+        if (assignedExts.length === 0) return false;
+        const ag = c.agent ? String(c.agent).trim() : '';
+        return Boolean(ag && ag !== 'ringall' && ag !== 'all' && ag.split('&').some((e) => assignedExts.includes(e.trim())));
+      });
+      setLiveCalls(ownedCalls);
       setLastUpdated(globalLiveCallsUpdatedAt ? new Date(globalLiveCallsUpdatedAt) : new Date());
-      const press1Calls = globalLiveCalls.filter(
+      const press1Calls = ownedCalls.filter(
         (c) =>
           c.status !== 'ended' &&
           c.status !== 'machine' &&
@@ -216,20 +234,30 @@ export const LiveCallsTab: React.FC<LiveCallsTabProps> = ({
         playCancelPress1Chime();
       }
     }
-  }, [globalLiveCalls, globalLiveCallsUpdatedAt]);
+  }, [globalLiveCalls, globalLiveCallsUpdatedAt, currentUser]);
 
   // Sync OTP records & play chime only on newly arrived pending codes
   useEffect(() => {
     if (!Array.isArray(globalOtpRecords)) return;
-    const pendingNow = globalOtpRecords.filter((r) => r.status === 'pending');
+    const assignedExts = Array.isArray(currentUser?.assignedExtensions)
+      ? currentUser.assignedExtensions.map((x) => String(x).trim()).filter(Boolean)
+      : [];
+    const ownedOtps = globalOtpRecords.filter((r: any) => {
+      if (!currentUser) return false;
+      if (r.userId) return Boolean(currentUser.id && String(r.userId) === String(currentUser.id));
+      if (assignedExts.length === 0) return false;
+      const ag = r.agent ? String(r.agent).trim() : '';
+      return Boolean(ag && ag !== 'ringall' && ag !== 'all' && ag.split('&').some((e) => assignedExts.includes(e.trim())));
+    });
+    const pendingNow = ownedOtps.filter((r) => r.status === 'pending');
     if (!initialOtpLoadRef.current) {
       const hasNewPending = pendingNow.some((r) => !seenPendingKeysRef.current.has(`${r.id}_${r.otp}`));
       if (hasNewPending) playOtpAlertChime();
     }
     pendingNow.forEach((r) => seenPendingKeysRef.current.add(`${r.id}_${r.otp}`));
     initialOtpLoadRef.current = false;
-    setOtpRecords(globalOtpRecords);
-  }, [globalOtpRecords]);
+    setOtpRecords(ownedOtps);
+  }, [globalOtpRecords, currentUser]);
 
   // Reflect immediate decisions triggered from the floating notification banner
   useEffect(() => {
@@ -273,12 +301,13 @@ export const LiveCallsTab: React.FC<LiveCallsTabProps> = ({
         await onRefreshLiveTelemetry();
       } else {
         const params = new URLSearchParams();
+        params.set('ownOnly', '1');
         if (currentUser?.tenantId) params.set('tenantId', currentUser.tenantId);
         const assignedExts = Array.isArray(currentUser?.assignedExtensions)
           ? currentUser.assignedExtensions.map((x) => String(x).trim()).filter(Boolean)
           : [];
         if (assignedExts.length > 0) params.set('extensions', assignedExts.join(','));
-        const qs = params.toString() ? `?${params.toString()}` : '';
+        const qs = params.toString() ? `?${params.toString()}` : '?ownOnly=1';
         const [callsRes, otpRes] = await Promise.all([
           fetch(`/api/asterisk/live/calls${qs}`),
           fetch(`/api/asterisk/otp/records${qs}`),

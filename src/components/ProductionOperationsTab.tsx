@@ -1667,6 +1667,95 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
   const [audioSyncFeedback, setAudioSyncFeedback] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  // Telegram OTP Self-Service State
+  const [isTelegramModalOpen, setIsTelegramModalOpen] = useState(false);
+  const [telegramBotConfigured, setTelegramBotConfigured] = useState(false);
+  const [telegramBotUsername, setTelegramBotUsername] = useState<string | null>(null);
+  const [telegramPollingActive, setTelegramPollingActive] = useState(false);
+  const [telegramChatIdInput, setTelegramChatIdInput] = useState<string>(activeUser?.telegramChatId || '');
+  const [telegramEnabledInput, setTelegramEnabledInput] = useState<boolean>(activeUser?.telegramEnabled !== false);
+  const [telegramNotifyPress1Input, setTelegramNotifyPress1Input] = useState<boolean>(Boolean(activeUser?.telegramNotifyPress1));
+  const [isSavingTelegram, setIsSavingTelegram] = useState(false);
+  const [isTestingTelegram, setIsTestingTelegram] = useState(false);
+  const [telegramFeedback, setTelegramFeedback] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
+
+  const loadTelegramSettings = async () => {
+    try {
+      const resp = await fetch('/api/telegram/me');
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data?.success) {
+        setTelegramBotConfigured(Boolean(data.botConfigured));
+        setTelegramBotUsername(data.botUsername || null);
+        setTelegramPollingActive(Boolean(data.pollingActive));
+        setTelegramChatIdInput(String(data.telegramChatId || ''));
+        setTelegramEnabledInput(data.telegramEnabled !== false);
+        setTelegramNotifyPress1Input(Boolean(data.telegramNotifyPress1));
+      }
+    } catch (_) {}
+  };
+
+  useEffect(() => {
+    loadTelegramSettings();
+  }, [activeUser?.id]);
+
+  const handleSaveTelegramSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingTelegram(true);
+    setTelegramFeedback(null);
+    try {
+      const resp = await fetch('/api/telegram/me', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          telegramChatId: telegramChatIdInput.trim(),
+          telegramEnabled: telegramEnabledInput,
+          telegramNotifyPress1: telegramNotifyPress1Input,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.success) {
+        setTelegramFeedback({ text: data?.error || 'No se pudo guardar la configuración de Telegram.', type: 'error' });
+      } else {
+        setTelegramChatIdInput(String(data.telegramChatId || ''));
+        setTelegramEnabledInput(data.telegramEnabled !== false);
+        setTelegramNotifyPress1Input(Boolean(data.telegramNotifyPress1));
+        setTelegramFeedback({
+          text: data.telegramChatId
+            ? '✓ Chat ID guardado. Ya puedes aprobar o rechazar tus códigos OTP desde Telegram.'
+            : '✓ Configuración guardada (Telegram OTP desvinculado).',
+          type: 'success',
+        });
+      }
+    } catch (_) {
+      setTelegramFeedback({ text: 'Error de red al guardar configuración de Telegram.', type: 'error' });
+    } finally {
+      setIsSavingTelegram(false);
+    }
+  };
+
+  const handleTestTelegramNotification = async () => {
+    setIsTestingTelegram(true);
+    setTelegramFeedback(null);
+    try {
+      const resp = await fetch('/api/telegram/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ telegramChatId: telegramChatIdInput.trim() }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.success) {
+        setTelegramFeedback({ text: data?.error || 'No se pudo enviar la prueba a Telegram.', type: 'error' });
+      } else {
+        setTelegramFeedback({ text: '✓ Mensaje de prueba enviado. Revisa tu app de Telegram.', type: 'success' });
+      }
+    } catch (_) {
+      setTelegramFeedback({ text: 'Error de red al enviar prueba de Telegram.', type: 'error' });
+    } finally {
+      setIsTestingTelegram(false);
+    }
+  };
+
   const enabledCarriers = carriers.filter((c) => c && c.enabled !== false && c.status !== 'disabled');
 
   // Resolve Call Center Tenant assigned to this user (never narrow SuperAdmin to a tenant)
@@ -1991,36 +2080,49 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
   const lastAlertKeyRef = useRef<string>('');
   const activeCallRef = useRef(activeCall);
   const validRecordIdsRef = useRef<Set<string>>(new Set());
+  const lastScopedUserIdRef = useRef<string | undefined>(activeUser?.id);
 
   useEffect(() => {
     activeCallRef.current = activeCall;
   }, [activeCall]);
+
+  useEffect(() => {
+    if (lastScopedUserIdRef.current !== activeUser?.id) {
+      lastScopedUserIdRef.current = activeUser?.id;
+      lastAlertKeyRef.current = '';
+      validRecordIdsRef.current.clear();
+      setOtpRecords([]);
+      setActiveCall(null);
+    }
+  }, [activeUser?.id]);
 
   const applyOtpRecordsUpdate = (rawRecords: any[]) => {
     const u = activeUserRef.current || activeUser;
     const assignedExts = Array.isArray(u?.assignedExtensions)
       ? u.assignedExtensions.map((x: string) => String(x).trim()).filter(Boolean)
       : [];
-    let filtered = u?.tenantId
-      ? rawRecords.filter((r: any) => !r.tenantId || r.tenantId === u.tenantId)
-      : rawRecords;
-
-    // Aislamiento estricto por extensiones asignadas (aplica incluso si el usuario es admin con extensión asignada)
-    if (assignedExts.length > 0) {
-      filtered = filtered.filter((r: any) => {
-        if (r.userId && u?.id && r.userId === u.id) return true;
-        const recAgent = r.agent ? String(r.agent).trim() : '';
-        if (recAgent && recAgent !== 'ringall' && recAgent !== 'all') {
-          const parts = recAgent.split('&').map((p: string) => p.trim()).filter(Boolean);
-          if (parts.some((p: string) => assignedExts.includes(p))) return true;
-        }
-        if ((!recAgent || recAgent === 'ringall' || recAgent === 'all') && u?.tenantId && r.tenantId === u.tenantId) {
-          return true;
-        }
-        const recNum = r.number ? String(r.number).trim() : '';
-        return recNum ? assignedExts.includes(recNum) : false;
-      });
-    }
+    const filtered = rawRecords.filter((r: any) => {
+      if (!u) return false;
+      if (u.tenantId && r.tenantId && String(r.tenantId) !== String(u.tenantId)) {
+        return false;
+      }
+      if (!u.tenantId && r.tenantId && !(u.role === 'admin' && !u.tenantId)) {
+        return false;
+      }
+      // Propiedad estricta por usuario: si el registro tiene userId, únicamente ese usuario puede verlo
+      if (r.userId) {
+        return Boolean(u.id && String(r.userId) === String(u.id));
+      }
+      // Registros sin userId: únicamente coincidencia explícita con extensión asignada (nunca ringall/vacío)
+      if (assignedExts.length === 0) return false;
+      const recAgent = r.agent ? String(r.agent).trim() : '';
+      if (recAgent && recAgent !== 'ringall' && recAgent !== 'all') {
+        const parts = recAgent.split('&').map((p: string) => p.trim()).filter(Boolean);
+        if (parts.some((p: string) => assignedExts.includes(p))) return true;
+      }
+      const recNum = r.number ? String(r.number).trim() : '';
+      return recNum ? assignedExts.includes(recNum) : false;
+    });
 
     setOtpRecords(filtered);
 
@@ -2077,9 +2179,18 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
           } catch (e) {}
         }
 
-        // CRÍTICO: Actualizar el HUD activo ÚNICAMENTE si ya hay una llamada en curso lanzada por el usuario.
+        // CRÍTICO: Actualizar el HUD activo ÚNICAMENTE si ya hay una llamada en curso lanzada por el usuario y coincide el destino.
         setActiveCall((prev) => {
           if (prev && prev.isActive) {
+            const prev10 = normLast10(prev.number);
+            const rec10 = normLast10(newest.number);
+            const isSameDestinationOrTest =
+              (prev10.length >= 7 && rec10.length >= 7 && prev10 === rec10) ||
+              prev.number.includes('8888') ||
+              Boolean(prev.name?.startsWith('Prueba Softphone'));
+            if (!isSameDestinationOrTest) {
+              return prev;
+            }
             if (prev.capturedOtp === newest.otp && prev.otpStatus === newest.status) {
               return prev; // Mismo estado, sin re-render
             }
@@ -2105,11 +2216,12 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
         ? u.assignedExtensions.map((x: string) => String(x).trim()).filter(Boolean)
         : [];
       const params = new URLSearchParams();
+      params.set('ownOnly', '1');
       if (forceFresh) params.set('fresh', '1');
       if (u?.tenantId) params.set('tenantId', u.tenantId);
       if (assignedExts.length > 0) params.set('extensions', assignedExts.join(','));
       const qs = params.toString();
-      const url = qs ? `/api/asterisk/otp/records?${qs}` : '/api/asterisk/otp/records';
+      const url = qs ? `/api/asterisk/otp/records?${qs}` : '/api/asterisk/otp/records?ownOnly=1';
 
       const res = await fetch(url);
       const data = await res.json();
@@ -2372,7 +2484,7 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
       if (isPollingChannels) return;
       isPollingChannels = true;
       try {
-        const res = await fetch('/api/asterisk/live/channels');
+        const res = await fetch('/api/asterisk/live/channels?ownOnly=1');
         const data = await res.json();
         if (data.success && Array.isArray(data.channels)) {
           const u = activeUserRef.current || activeUser;
@@ -2393,7 +2505,7 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
               context.includes('ivr') ||
               channel.includes('8888');
             if (!isIvrOrCapture) return false;
-            if (assignedExts.length === 0) return true;
+            if (assignedExts.length === 0) return false;
             return assignedExts.some(
               (ext) => callerId === ext || channel.includes(`PJSIP/${ext}-`)
             );
@@ -2446,23 +2558,26 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
     return () => clearInterval(chanInterval);
   }, [activeUser?.id, activeUser?.assignedExtensions?.join(','), activeCall?.isActive]);
 
-  // Check if there is an active call running on Asterisk on mount / user switch (strictly scoped to user's role & extensions)
+  // Check if there is an active call running on Asterisk on mount / user switch (strictly scoped to user's own calls)
   useEffect(() => {
-    fetch('/api/asterisk/call/latest-active')
+    fetch('/api/asterisk/call/latest-active?ownOnly=1')
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.call && (!activeCallRef.current || !activeCallRef.current.isActive)) {
           const c = data.call;
           const u = activeUserRef.current || activeUser;
-          const isRoleAdmin = u?.role === 'admin' || u?.isSuperAdmin === true;
           const assignedExts = Array.isArray(u?.assignedExtensions)
             ? u.assignedExtensions.map((x: string) => String(x).trim()).filter(Boolean)
             : [];
-          if (!isRoleAdmin && assignedExts.length > 0 && c.agent && c.agent !== 'ringall' && c.agent !== 'all') {
+          if (c.userId && (!u?.id || String(c.userId) !== String(u.id))) {
+            return;
+          }
+          if (!c.userId) {
+            if (assignedExts.length === 0 || !c.agent || c.agent === 'ringall' || c.agent === 'all') {
+              return;
+            }
             const agentParts = String(c.agent).split('&').map((s: string) => s.trim()).filter(Boolean);
-            const matchesAny = agentParts.length === 0 || agentParts.some((ext: string) => assignedExts.includes(ext));
-            const isOwnCall = Boolean(c.userId && u?.id && String(c.userId) === String(u.id));
-            if (!matchesAny && !isOwnCall) {
+            if (!agentParts.some((ext: string) => assignedExts.includes(ext))) {
               return;
             }
           }
@@ -2496,7 +2611,7 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
       try {
         const queryNum = activeCall.number.replace(/[^0-9]/g, '');
         if (!queryNum) return;
-        const res = await fetch(`/api/asterisk/call/status?number=${encodeURIComponent(queryNum)}`);
+        const res = await fetch(`/api/asterisk/call/status?ownOnly=1&number=${encodeURIComponent(queryNum)}`);
         const data = await res.json();
         if (data.success && data.call) {
           const callState = data.call;
@@ -3502,7 +3617,7 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
     }
     const interval = setInterval(async () => {
       try {
-        const res = await fetch('/api/asterisk/live/calls');
+        const res = await fetch('/api/asterisk/live/calls?ownOnly=1');
         if (!res.ok) return;
         const data = await res.json();
         syncMassLogWithLiveCalls(Array.isArray(data.calls) ? data.calls : []);
@@ -3574,6 +3689,29 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
                 <span>Ver Minutos</span>
               </a>
             )}
+
+            <button
+              id="btn-open-telegram-otp"
+              type="button"
+              onClick={() => {
+                setTelegramFeedback(null);
+                loadTelegramSettings();
+                setIsTelegramModalOpen(true);
+              }}
+              className={`px-3 py-2 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                telegramBotConfigured && telegramChatIdInput && telegramEnabledInput
+                  ? 'bg-sky-500/20 hover:bg-sky-500/30 border-sky-400/50 text-sky-200'
+                  : 'bg-slate-950 hover:bg-slate-800 border-slate-700 text-slate-300'
+              }`}
+              title="Recibir y aprobar/rechazar tus códigos OTP en vivo desde Telegram"
+            >
+              <Send className="w-3.5 h-3.5 text-sky-400" />
+              <span>
+                {telegramBotConfigured && telegramChatIdInput && telegramEnabledInput
+                  ? 'Telegram OTP: Activo'
+                  : 'Telegram OTP'}
+              </span>
+            </button>
 
             <div className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
               <div className="text-[10px] text-slate-400 uppercase font-mono font-bold flex items-center gap-1">
@@ -8379,6 +8517,144 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
                   <Check className="w-4 h-4" />
                   <span>Guardar y Cargar al Marcador</span>
                 </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CONFIGURAR BOT DE TELEGRAM OTP (POR USUARIO) */}
+      {isTelegramModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-slate-900 border border-sky-500/40 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400">
+                  <Send className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-white">Operar OTPs en Vivo desde Telegram</h3>
+                  <p className="text-[11px] text-slate-400">
+                    Recibe tus códigos y apruébalos o recházalos directo desde tu teléfono
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsTelegramModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveTelegramSettings} className="p-5 space-y-4">
+              <div className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
+                telegramBotConfigured
+                  ? 'bg-emerald-950/30 border-emerald-500/35 text-emerald-200'
+                  : 'bg-amber-950/30 border-amber-500/35 text-amber-200'
+              }`}>
+                <Radio className={`w-4 h-4 shrink-0 mt-0.5 ${telegramBotConfigured ? 'text-emerald-400' : 'text-amber-400'}`} />
+                <div className="space-y-1">
+                  {telegramBotConfigured ? (
+                    <>
+                      <div className="font-bold">
+                        Bot del Servidor Conectado {telegramBotUsername ? `(@${telegramBotUsername})` : ''}
+                        {telegramPollingActive ? ' • Escucha Activa' : ''}
+                      </div>
+                      <p className="text-[11px] text-slate-300">
+                        1. Abre Telegram y busca {telegramBotUsername ? <strong>@{telegramBotUsername}</strong> : 'el bot configurado'} y envíale <code className="px-1 py-0.5 rounded bg-slate-900 text-sky-300">/id</code>.<br />
+                        2. Copia el número que te responde, pégalo abajo y presiona <strong>Guardar</strong>.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="font-bold">Token de Bot Pendiente en el Servidor (.env)</div>
+                      <p className="text-[11px] text-slate-300">
+                        Para activar el bot, agrega tu <code className="px-1 py-0.5 rounded bg-slate-900 text-amber-300">TELEGRAM_BOT_TOKEN</code> (obtenido en @BotFather) dentro del archivo <code className="px-1 py-0.5 rounded bg-slate-900">.env</code> del servidor y reinicia el servicio. Puedes guardar tu Chat ID desde ya.
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-200 block">
+                  Tu Telegram Chat ID (Numérico)
+                </label>
+                <input
+                  type="text"
+                  value={telegramChatIdInput}
+                  onChange={(e) => setTelegramChatIdInput(e.target.value.replace(/[^0-9-]/g, ''))}
+                  placeholder="Ejemplo: 123456789"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm font-mono text-sky-200 focus:outline-none focus:border-sky-400"
+                />
+                <p className="text-[11px] text-slate-400">
+                  Aislamiento estricto: solo tú recibirás y podrás aprobar/rechazar los códigos OTP generados por tus propias llamadas.
+                </p>
+              </div>
+
+              <div className="space-y-2 p-3 rounded-xl bg-slate-950 border border-slate-800">
+                <label className="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
+                  <span>Recibir códigos OTP con botones Aprobar / Rechazar</span>
+                  <input
+                    type="checkbox"
+                    checked={telegramEnabledInput}
+                    onChange={(e) => setTelegramEnabledInput(e.target.checked)}
+                    className="rounded bg-slate-900 border-slate-700 text-sky-500 focus:ring-0"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-2 text-xs text-slate-300 cursor-pointer">
+                  <span>Avisar también en Telegram cuando un cliente presione 1</span>
+                  <input
+                    type="checkbox"
+                    checked={telegramNotifyPress1Input}
+                    onChange={(e) => setTelegramNotifyPress1Input(e.target.checked)}
+                    className="rounded bg-slate-900 border-slate-700 text-sky-500 focus:ring-0"
+                  />
+                </label>
+              </div>
+
+              {telegramFeedback && (
+                <div className={`p-3 rounded-xl border text-xs font-medium ${
+                  telegramFeedback.type === 'success'
+                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+                    : telegramFeedback.type === 'error'
+                    ? 'bg-rose-950/40 border-rose-500/40 text-rose-300'
+                    : 'bg-sky-950/40 border-sky-500/40 text-sky-300'
+                }`}>
+                  {telegramFeedback.text}
+                </div>
+              )}
+
+              <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={handleTestTelegramNotification}
+                  disabled={isTestingTelegram || !telegramChatIdInput.trim() || !telegramBotConfigured}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-sky-300 border border-sky-500/30 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <BellRing className="w-3.5 h-3.5" />
+                  <span>{isTestingTelegram ? 'Enviando...' : 'Enviar Prueba'}</span>
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsTelegramModalOpen(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                  >
+                    Cerrar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingTelegram}
+                    className="px-4 py-2 rounded-xl text-xs font-black bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-md shadow-sky-500/20 disabled:opacity-40 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{isSavingTelegram ? 'Guardando...' : 'Guardar'}</span>
+                  </button>
+                </div>
               </div>
             </form>
           </div>
