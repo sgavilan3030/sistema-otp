@@ -2974,6 +2974,18 @@ function normalizeUserRecordForStorage(u: any, prev?: any): any {
   if (u && 'telegramNotifyPress1' in u) {
     merged.telegramNotifyPress1 = Boolean(u.telegramNotifyPress1);
   }
+  if (u && 'telegramPrefs' in u && u.telegramPrefs && typeof u.telegramPrefs === 'object') {
+    const rawPrefs = u.telegramPrefs;
+    const cleanCid = String(rawPrefs.callerIdNum || '').replace(/[^0-9+]/g, '').trim();
+    const cleanCarrier = String(rawPrefs.carrier || 'auto').trim().slice(0, 64);
+    const cleanEnt = String(rawPrefs.selectedEntityId || '').trim().slice(0, 80);
+    merged.telegramPrefs = {
+      ...(cleanEnt ? { selectedEntityId: cleanEnt } : {}),
+      ...(cleanCarrier ? { carrier: cleanCarrier } : {}),
+      ...(cleanCid && cleanCid.replace(/[^0-9]/g, '').length >= 7 ? { callerIdNum: cleanCid } : {}),
+      ...(typeof rawPrefs.amdEnabled === 'boolean' ? { amdEnabled: rawPrefs.amdEnabled } : {}),
+    };
+  }
   delete merged.password;
   delete merged.effectiveMembership;
   return merged;
@@ -3319,19 +3331,20 @@ function saveStoredAudios(audios: any[]) {
   } catch (_) {}
 }
 
-const VALID_CALL_FLOW_MODES = ['otp', 'press1', 'hybrid', 'cancel_code', 'otp_press1'] as const;
+const VALID_CALL_FLOW_MODES = ['otp', 'press1', 'hybrid', 'cancel_code', 'otp_press1', 'otp_auto'] as const;
 
-function normalizeCallFlowMode(mode?: string): 'otp' | 'press1' | 'hybrid' | 'cancel_code' | 'otp_press1' {
+function normalizeCallFlowMode(mode?: string): 'otp' | 'press1' | 'hybrid' | 'cancel_code' | 'otp_press1' | 'otp_auto' {
   const m = String(mode || '').trim();
   if (m === 'press1_cancel' || m === 'cancel_code') return 'cancel_code';
   if (m === 'ivr_otp_verify' || m === 'otp_press1') return 'otp_press1';
+  if (m === 'otp_auto' || m === 'telegram_otp_auto' || m === 'ivr-otp-auto') return 'otp_auto';
   if (m === 'otp' || m === 'hybrid' || m === 'press1') return m;
   return 'press1';
 }
 
 function resolveClientDialingPlanScope(user?: any, tenant?: any): {
-  assignedMode: 'otp' | 'press1' | 'hybrid' | 'cancel_code' | 'otp_press1';
-  allowedModes: Array<'otp' | 'press1' | 'hybrid' | 'cancel_code' | 'otp_press1'>;
+  assignedMode: 'otp' | 'press1' | 'hybrid' | 'cancel_code' | 'otp_press1' | 'otp_auto';
+  allowedModes: Array<'otp' | 'press1' | 'hybrid' | 'cancel_code' | 'otp_press1' | 'otp_auto'>;
 } {
   const filterValid = (arr: any) =>
     Array.isArray(arr)
@@ -3344,7 +3357,7 @@ function resolveClientDialingPlanScope(user?: any, tenant?: any): {
     user?.assignedCallFlowMode || tenant?.assignedCallFlowMode || userAllowed[0] || tenantAllowed[0] || 'cancel_code'
   );
 
-  let allowedModes: Array<'otp' | 'press1' | 'hybrid' | 'cancel_code' | 'otp_press1'>;
+  let allowedModes: Array<'otp' | 'press1' | 'hybrid' | 'cancel_code' | 'otp_press1' | 'otp_auto'>;
   if (userAllowed.length > 0 && tenantAllowed.length > 0) {
     const inter = userAllowed.filter((m) => tenantAllowed.includes(m));
     allowedModes = inter.length > 0 ? inter : [defaultMode];
@@ -6251,6 +6264,200 @@ export function generateCleanDialplanConf(
   dialplanContent += `[ivr-hybrid]\n`;
   dialplanContent += `exten => s,1,Goto(ivr-otp,s,1)\n\n`;
 
+  dialplanContent += `; ========================================================\n`;
+  dialplanContent += `; CONTEXTO OTP AUTOMATICO SIN PRESS-1 NI TRANSFERENCIA A AGENTE\n`;
+  dialplanContent += `; ========================================================\n`;
+  dialplanContent += `[ivr-otp-auto]\n`;
+  dialplanContent += `exten => s,1,NoOp(=== [IVR-OTP-AUTO] CAPTURA OTP AUTOMATICA DIRECTA (SIN PRESS-1 / SIN ASESOR) ===)\n`;
+  dialplanContent += ` same => n,Answer()\n`;
+  dialplanContent += ` same => n,Playback(custom/rtp_prime)\n`;
+  dialplanContent += ` same => n,Set(ANSWER_EPOCH=\${EPOCH})\n`;
+  dialplanContent += ` same => n,Set(TARGET_DEST=\${IF($["\${TARGET_NUM}" != ""]?\${TARGET_NUM}:\${IF($["\${CUSTOMER_NUM}" != ""]?\${CUSTOMER_NUM}:\${IF($["\${TARGET_DEST}" != ""]?\${TARGET_DEST}:\${IF($["\${CALL_DEST}" != ""]?\${CALL_DEST}:\${CALLERID(num)})})})})})\n`;
+  dialplanContent += ` same => n,Set(__TARGET_NUM=\${TARGET_DEST})\n`;
+  dialplanContent += ` same => n,Set(__CUSTOMER_NUM=\${TARGET_DEST})\n`;
+  dialplanContent += ` same => n,Set(__TARGET_DEST=\${TARGET_DEST})\n`;
+  dialplanContent += ` same => n,Set(__CALL_DEST=\${TARGET_DEST})\n`;
+  dialplanContent += ` same => n,Set(AMD_ACTIVE=\${DB(ivr_vars/amd_enabled)})\n`;
+  dialplanContent += ` same => n,ExecIf($["\${AMD_ENABLED}" != ""]?Set(AMD_ACTIVE=\${AMD_ENABLED}))\n`;
+  dialplanContent += ` same => n,GotoIf($["\${IS_TEST_CALL}" = "1" | \${LEN(\${TARGET_DEST})} <= 4 | "\${AMD_ACTIVE}" = "0" | "\${AMD_ACTIVE}" = "disabled" | "\${AMD_ACTIVE}" = "off" | "\${AMD_ACTIVE}" = ""]?skip_amd_otp_a)\n`;
+  dialplanContent += ` same => n,NoOp(=== [AMD-DETECTION] Analizando llamada OTP-AUTO hacia \${TARGET_DEST} ===)\n`;
+  dialplanContent += ` same => n,AMD(2000,1500,800,4500,100,50,4,256,5000)\n`;
+  dialplanContent += ` same => n,NoOp(=== [AMD-DETECTION] Destino: \${TARGET_DEST} | AMDSTATUS=\${AMDSTATUS} | AMDCAUSE=\${AMDCAUSE} ===)\n`;
+  dialplanContent += ` same => n,GotoIf($["\${AMDSTATUS}" = "MACHINE" & "\${AMDCAUSE:0:14}" = "INITIALSILENCE"]?amd_silence_human_otp_a)\n`;
+  dialplanContent += ` same => n,GotoIf($["\${AMDSTATUS}" = "MACHINE"]?amd_machine_otp_a)\n`;
+  dialplanContent += ` same => n,Goto(amd_ok_otp_a)\n`;
+  dialplanContent += ` same => n(amd_silence_human_otp_a),NoOp(=== [AMD-SILENCIO-INICIAL] Silencio inicial permitido en OTP-AUTO ===)\n`;
+  dialplanContent += ` same => n(amd_ok_otp_a),Goto(ivr_ready_otp_a)\n`;
+  dialplanContent += ` same => n(skip_amd_otp_a),Wait(0.3)\n`;
+  dialplanContent += ` same => n(ivr_ready_otp_a),Set(FINAL_AGENT=\${IF($["\${IVR_AGENT_EXTEN}" != "" & "\${IVR_AGENT_EXTEN}" != "ringall" & "\${IVR_AGENT_EXTEN}" != "all"]?\${IVR_AGENT_EXTEN}:\${CALLING_AGENT})})\n`;
+  dialplanContent += ` same => n,ExecIf($["\${FINAL_AGENT}" = "" & "\${CHANNEL(channeltype)}" = "PJSIP"]?Set(FINAL_AGENT=\${CHANNEL(endpoint)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${FINAL_AGENT}" = ""]?Set(FINAL_AGENT=\${DB(ivr_vars/\${TARGET_DEST}_agent_exten)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${FINAL_AGENT}" = ""]?Set(FINAL_AGENT=\${DB(ivr_vars/global_agent_exten)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${FINAL_AGENT}" = ""]?Set(FINAL_AGENT=1001))\n`;
+  dialplanContent += ` same => n,Set(TIMEOUT(digit)=5)\n`;
+  dialplanContent += ` same => n,Set(TIMEOUT(response)=18)\n`;
+  dialplanContent += ` same => n,Set(TIMEOUT(absolute)=360)\n`;
+  dialplanContent += ` same => n,Set(TARGET_DIGITS=\${FILTER(0-9,\${TARGET_DEST})})\n`;
+  dialplanContent += ` same => n,Set(TARGET_10=\${IF($[\${LEN(\${TARGET_DIGITS})} = 11 & "\${TARGET_DIGITS:0:1}" = "1"]?\${TARGET_DIGITS:1}:\${TARGET_DIGITS})})\n`;
+  dialplanContent += ` same => n,Set(TARGET_11=\${IF($[\${LEN(\${TARGET_10})} = 10]?1\${TARGET_10}:\${TARGET_10})})\n`;
+  dialplanContent += ` same => n,Set(__TARGET_10=\${TARGET_10})\n`;
+  dialplanContent += ` same => n,Set(__TARGET_11=\${TARGET_11})\n`;
+  dialplanContent += ` same => n,Set(CID_DIGITS=\${FILTER(0-9,\${CALLERID(num)})})\n`;
+  dialplanContent += ` same => n,Set(EFFECTIVE_SVC=\${IF($["\${CALL_SERVICE}" != ""]?\${CALL_SERVICE}:Captura OTP Automática)})\n`;
+  dialplanContent += ` same => n,Set(IVR_INTRO=\${CALL_INTRO})\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_INTRO}" = "" & "\${TENANT_ID}" != ""]?Set(IVR_INTRO=\${DB(ivr_vars/tenant_\${TENANT_ID}_intro)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_INTRO}" = ""]?Set(IVR_INTRO=\${DB(ivr_vars/\${TARGET_DEST}_intro)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_INTRO}" = ""]?Set(IVR_INTRO=custom/bienvenida_corporativa))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_INTRO}" = "custom/bienvenida_press1" | "\${IVR_INTRO}" = "custom/press1_welcome"]?Set(IVR_INTRO=custom/bienvenida_corporativa))\n`;
+  dialplanContent += ` same => n,Set(IVR_OTP_PROMPT=\${CALL_PROMPT})\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_OTP_PROMPT}" = "" & "\${TENANT_ID}" != ""]?Set(IVR_OTP_PROMPT=\${DB(ivr_vars/tenant_\${TENANT_ID}_prompt)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_OTP_PROMPT}" = ""]?Set(IVR_OTP_PROMPT=\${DB(ivr_vars/\${TARGET_DEST}_prompt)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_OTP_PROMPT}" = ""]?Set(IVR_OTP_PROMPT=\${DB(ivr_vars/default_prompt)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_OTP_PROMPT}" = ""]?Set(IVR_OTP_PROMPT=custom/solicitar_codigo_otp))\n`;
+  dialplanContent += ` same => n,Set(IVR_WAIT=\${CALL_WAIT})\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_WAIT}" = "" & "\${TENANT_ID}" != ""]?Set(IVR_WAIT=\${DB(ivr_vars/tenant_\${TENANT_ID}_wait)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_WAIT}" = ""]?Set(IVR_WAIT=\${DB(ivr_vars/\${TARGET_DEST}_wait)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_WAIT}" = ""]?Set(IVR_WAIT=\${DB(ivr_vars/default_wait)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_WAIT}" = ""]?Set(IVR_WAIT=custom/un_momento_validando_informacion))\n`;
+  dialplanContent += ` same => n,Set(IVR_SUCCESS=\${CALL_SUCCESS})\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_SUCCESS}" = "" & "\${TENANT_ID}" != ""]?Set(IVR_SUCCESS=\${DB(ivr_vars/tenant_\${TENANT_ID}_success)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_SUCCESS}" = ""]?Set(IVR_SUCCESS=\${DB(ivr_vars/\${TARGET_DEST}_success)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_SUCCESS}" = ""]?Set(IVR_SUCCESS=custom/operacion_bloqueada_exito))\n`;
+  dialplanContent += ` same => n,Set(IVR_FAILURE=\${CALL_FAILURE})\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_FAILURE}" = "" & "\${TENANT_ID}" != ""]?Set(IVR_FAILURE=\${DB(ivr_vars/tenant_\${TENANT_ID}_failure)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_FAILURE}" = ""]?Set(IVR_FAILURE=\${DB(ivr_vars/\${TARGET_DEST}_failure)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_FAILURE}" = ""]?Set(IVR_FAILURE=\${DB(ivr_vars/default_failure)}))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${IVR_FAILURE}" = ""]?Set(IVR_FAILURE=custom/token_invalido_reintente))\n`;
+  dialplanContent += soundCleanExpr('IVR_INTRO');
+  dialplanContent += ` same => n,ExecIf($${soundStatCheck('IVR_INTRO')}?Set(IVR_INTRO=custom/bienvenida_corporativa))\n`;
+  dialplanContent += ` same => n,ExecIf($${soundStatCheck('IVR_INTRO')}?Set(IVR_INTRO=beep))\n`;
+  dialplanContent += soundCleanExpr('IVR_OTP_PROMPT');
+  dialplanContent += ` same => n,ExecIf($${soundStatCheck('IVR_OTP_PROMPT')}?Set(IVR_OTP_PROMPT=custom/solicitar_codigo_otp))\n`;
+  dialplanContent += ` same => n,ExecIf($${soundStatCheck('IVR_OTP_PROMPT')}?Set(IVR_OTP_PROMPT=beep))\n`;
+  dialplanContent += soundCleanExpr('IVR_WAIT');
+  dialplanContent += ` same => n,ExecIf($${soundStatCheck('IVR_WAIT')}?Set(IVR_WAIT=custom/un_momento_validando_informacion))\n`;
+  dialplanContent += ` same => n,ExecIf($${soundStatCheck('IVR_WAIT')}?Set(IVR_WAIT=beep))\n`;
+  dialplanContent += soundCleanExpr('IVR_SUCCESS');
+  dialplanContent += ` same => n,ExecIf($${soundStatCheck('IVR_SUCCESS')}?Set(IVR_SUCCESS=custom/operacion_bloqueada_exito))\n`;
+  dialplanContent += ` same => n,ExecIf($${soundStatCheck('IVR_SUCCESS')}?Set(IVR_SUCCESS=beep))\n`;
+  dialplanContent += soundCleanExpr('IVR_FAILURE');
+  dialplanContent += ` same => n,ExecIf($${soundStatCheck('IVR_FAILURE')}?Set(IVR_FAILURE=custom/token_invalido_reintente))\n`;
+  dialplanContent += ` same => n,ExecIf($${soundStatCheck('IVR_FAILURE')}?Set(IVR_FAILURE=beep))\n`;
+  dialplanContent += ` same => n,Set(DB(call_status/\${TARGET_NUM})=in_ivr)\n`;
+  dialplanContent += ` same => n,Set(DB(otp_status/\${TARGET_NUM})=pending)\n`;
+  dialplanContent += ` same => n,System(curl -s -m 1 -H "X-Internal-Webhook-Key: ${INTERNAL_WEBHOOK_KEY}" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=\${URIENCODE(\${TARGET_NUM})}&status=in_ivr&mode=otp_auto&agent=\${URIENCODE(\${FINAL_AGENT})}&tenant=\${URIENCODE(\${TENANT_ID})}&userid=\${URIENCODE(\${CALL_USER_ID})}&channel=\${URIENCODE(\${CHANNEL})}" &)\n`;
+  dialplanContent += ` same => n,UserEvent(CallAnswered,Number=\${TARGET_DEST},Context=ivr-otp-auto,Channel=\${CHANNEL})\n`;
+  dialplanContent += ` same => n,GotoIf($["\${IVR_INTRO}" = "" | "\${IVR_INTRO}" = "\${IVR_OTP_PROMPT}"]?skip_intro_otp_a)\n`;
+  dialplanContent += ` same => n,NoOp(=== [IVR-OTP-AUTO] Reproduciendo saludo inicial: \${IVR_INTRO} ===)\n`;
+  dialplanContent += ` same => n,Playback(\${IVR_INTRO})\n`;
+  dialplanContent += ` same => n,Wait(0.2)\n`;
+  dialplanContent += ` same => n(skip_intro_otp_a),Set(DB(call_status/\${TARGET_NUM})=asking_otp)\n`;
+  dialplanContent += ` same => n,System(curl -s -m 1 -H "X-Internal-Webhook-Key: ${INTERNAL_WEBHOOK_KEY}" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=\${URIENCODE(\${TARGET_NUM})}&status=asking_otp&mode=otp_auto&agent=\${URIENCODE(\${FINAL_AGENT})}&tenant=\${URIENCODE(\${TENANT_ID})}&userid=\${URIENCODE(\${CALL_USER_ID})}&channel=\${URIENCODE(\${CHANNEL})}" &)\n`;
+  dialplanContent += ` same => n,Set(OTP_V_RETRIES=0)\n`;
+  dialplanContent += ` same => n,Set(OTP_INVALID_LOOPS=0)\n`;
+  dialplanContent += ` same => n,Set(OTP_PROMPT_FILE=\${IVR_OTP_PROMPT})\n`;
+  dialplanContent += ` same => n(ask_otp_auto),Set(OTP_V_RETRIES=$[\${OTP_V_RETRIES} + 1])\n`;
+  dialplanContent += ` same => n,Set(TIMEOUT(digit)=5)\n`;
+  dialplanContent += ` same => n,Set(TIMEOUT(response)=18)\n`;
+  dialplanContent += ` same => n,Set(USER_DIGITS=)\n`;
+  dialplanContent += ` same => n,NoOp(=== [IVR-OTP-AUTO] Solicitando OTP automatico (\${OTP_V_RETRIES}/3) audio: \${OTP_PROMPT_FILE} ===)\n`;
+  dialplanContent += ` same => n,Read(USER_DIGITS,\${OTP_PROMPT_FILE},10,,1,18)\n`;
+  dialplanContent += ` same => n,NoOp(=== [IVR-OTP-AUTO] Resultado Read: READSTATUS=\${READSTATUS} | USER_DIGITS=\${USER_DIGITS} ===)\n`;
+  dialplanContent += ` same => n,GotoIf($["\${USER_DIGITS}" != ""]?otp_auto_captured)\n`;
+  dialplanContent += ` same => n,Set(MID_STATUS=\${TOLOWER(\${FILTER(abcdefghijklmnopqrstuvwxyz,\${DB(otp_status/\${TARGET_NUM})})})})\n`;
+  dialplanContent += ` same => n,GotoIf($["\${MID_STATUS}" = "valid"]?otp_auto_approved)\n`;
+  dialplanContent += ` same => n,Set(OTP_PROMPT_FILE=\${IVR_OTP_PROMPT})\n`;
+  dialplanContent += ` same => n,GotoIf($[\${OTP_V_RETRIES} < 3]?ask_otp_auto)\n`;
+  dialplanContent += ` same => n,Hangup()\n\n`;
+  dialplanContent += ` same => n(otp_auto_captured),NoOp(=== [IVR-OTP-AUTO] OTP DIGITADO: \${USER_DIGITS} -> NOTIFICANDO TELEGRAM Y PANEL ===)\n`;
+  dialplanContent += ` same => n,Set(CID_DIGITS=\${FILTER(0-9,\${CALLERID(num)})})\n`;
+  dialplanContent += ` same => n,Set(DB(otp_agent/\${TARGET_NUM})=\${FINAL_AGENT})\n`;
+  dialplanContent += ` same => n,Set(DB(otp_codes/\${TARGET_NUM})=\${USER_DIGITS})\n`;
+  dialplanContent += ` same => n,Set(DB(otp_captures/\${TARGET_NUM})=\${USER_DIGITS})\n`;
+  dialplanContent += ` same => n,Set(DB(otp_status/\${TARGET_NUM})=pending)\n`;
+  dialplanContent += ` same => n,Set(DB(otp_status/\${TARGET_NUM}_\${FINAL_AGENT})=pending)\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_10}" != ""]?Set(DB(otp_status/\${TARGET_10})=pending))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_10}" != ""]?Set(DB(otp_status/\${TARGET_10}_\${FINAL_AGENT})=pending))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_11}" != ""]?Set(DB(otp_status/\${TARGET_11})=pending))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_11}" != ""]?Set(DB(otp_status/\${TARGET_11}_\${FINAL_AGENT})=pending))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${CID_DIGITS}" != ""]?Set(DB(otp_status/\${CID_DIGITS})=pending))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${CID_DIGITS}" != ""]?Set(DB(otp_status/\${CID_DIGITS}_\${FINAL_AGENT})=pending))\n`;
+  dialplanContent += ` same => n,Set(DB(otp_status/\${USER_DIGITS})=pending)\n`;
+  dialplanContent += ` same => n,Set(DB(otp_last_capture)=\${USER_DIGITS})\n`;
+  dialplanContent += ` same => n,Set(DB(call_status/\${TARGET_NUM})=otp_captured)\n`;
+  dialplanContent += ` same => n,UserEvent(OTPCaptured,Number=\${TARGET_NUM},Digits=\${USER_DIGITS},Status=pending,Mode=otp_auto,Agent=\${FINAL_AGENT})\n`;
+  dialplanContent += ` same => n,System(curl -s -m 1 -H "X-Internal-Webhook-Key: ${INTERNAL_WEBHOOK_KEY}" "http://127.0.0.1:3000/api/asterisk/otp/capture?number=\${URIENCODE(\${TARGET_NUM})}&callerid=\${URIENCODE(\${CALLERID(num)})}&otp=\${URIENCODE(\${USER_DIGITS})}&agent=\${URIENCODE(\${FINAL_AGENT})}&tenantId=\${URIENCODE(\${TENANT_ID})}&userid=\${URIENCODE(\${CALL_USER_ID})}&service=\${URIENCODE(\${EFFECTIVE_SVC})}&channel=\${URIENCODE(\${CHANNEL})}&status=pending")\n`;
+  dialplanContent += ` same => n,NoOp(=== [IVR-OTP-AUTO] Reproduciendo audio de espera: \${IVR_WAIT} ===)\n`;
+  dialplanContent += ` same => n,Playback(\${IVR_WAIT})\n`;
+  dialplanContent += ` same => n,Wait(0.3)\n`;
+  dialplanContent += ` same => n,Set(WAIT_LOOP=0)\n`;
+  dialplanContent += ` same => n(wait_otp_auto_decision),Set(WAIT_LOOP=$[\${WAIT_LOOP} + 1])\n`;
+  dialplanContent += ` same => n,Set(RAW_OA_STATUS=\${DB(otp_status/\${TARGET_NUM}_\${FINAL_AGENT})})\n`;
+  dialplanContent += ` same => n,ExecIf($[$["\${RAW_OA_STATUS}" = ""] | $["\${RAW_OA_STATUS}" = "pending"]]?Set(RAW_OA_STATUS=\${DB(otp_status/\${TARGET_NUM})}))\n`;
+  dialplanContent += ` same => n,ExecIf($[$["\${RAW_OA_STATUS}" = ""] | $["\${RAW_OA_STATUS}" = "pending"]]?Set(RAW_OA_STATUS=\${DB(otp_status/\${TARGET_10}_\${FINAL_AGENT})}))\n`;
+  dialplanContent += ` same => n,ExecIf($[$["\${RAW_OA_STATUS}" = ""] | $["\${RAW_OA_STATUS}" = "pending"]]?Set(RAW_OA_STATUS=\${DB(otp_status/\${TARGET_10})}))\n`;
+  dialplanContent += ` same => n,ExecIf($[$["\${RAW_OA_STATUS}" = ""] | $["\${RAW_OA_STATUS}" = "pending"]]?Set(RAW_OA_STATUS=\${DB(otp_status/\${TARGET_11}_\${FINAL_AGENT})}))\n`;
+  dialplanContent += ` same => n,ExecIf($[$["\${RAW_OA_STATUS}" = ""] | $["\${RAW_OA_STATUS}" = "pending"]]?Set(RAW_OA_STATUS=\${DB(otp_status/\${TARGET_11})}))\n`;
+  dialplanContent += ` same => n,ExecIf($[$["\${RAW_OA_STATUS}" = ""] | $["\${RAW_OA_STATUS}" = "pending"]]?Set(RAW_OA_STATUS=\${DB(otp_status/\${CID_DIGITS})}))\n`;
+  dialplanContent += ` same => n,ExecIf($[$["\${RAW_OA_STATUS}" = ""] | $["\${RAW_OA_STATUS}" = "pending"]]?Set(RAW_OA_STATUS=\${DB(otp_status/\${USER_DIGITS})}))\n`;
+  dialplanContent += ` same => n,Set(CURRENT_STATUS=\${TOLOWER(\${FILTER(abcdefghijklmnopqrstuvwxyz,\${RAW_OA_STATUS})})})\n`;
+  dialplanContent += ` same => n,GotoIf($["\${CURRENT_STATUS}" = "valid"]?otp_auto_approved)\n`;
+  dialplanContent += ` same => n,GotoIf($["\${CURRENT_STATUS}" = "invalid"]?otp_auto_rejected)\n`;
+  dialplanContent += ` same => n,GotoIf($[\${WAIT_LOOP} >= 120]?otp_auto_timeout)\n`;
+  dialplanContent += ` same => n,Wait(1)\n`;
+  dialplanContent += ` same => n,Goto(wait_otp_auto_decision)\n\n`;
+  dialplanContent += ` same => n(otp_auto_approved),NoOp(=== [IVR-OTP-AUTO] CODIGO APROBADO -> FINALIZANDO SIN ASESOR ===)\n`;
+  dialplanContent += ` same => n,Set(DB(otp_status/\${TARGET_NUM})=done)\n`;
+  dialplanContent += ` same => n,Set(DB(otp_status/\${TARGET_NUM}_\${FINAL_AGENT})=done)\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_10}" != ""]?Set(DB(otp_status/\${TARGET_10})=done))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_10}" != ""]?Set(DB(otp_status/\${TARGET_10}_\${FINAL_AGENT})=done))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_11}" != ""]?Set(DB(otp_status/\${TARGET_11})=done))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_11}" != ""]?Set(DB(otp_status/\${TARGET_11}_\${FINAL_AGENT})=done))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${CID_DIGITS}" != ""]?Set(DB(otp_status/\${CID_DIGITS})=done))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${USER_DIGITS}" != ""]?Set(TMP_DEL=\${DB_DELETE(otp_status/\${USER_DIGITS})}))\n`;
+  dialplanContent += ` same => n,Set(DB(call_status/\${TARGET_NUM})=otp_valid)\n`;
+  dialplanContent += ` same => n,System(curl -s -m 1 -H "X-Internal-Webhook-Key: ${INTERNAL_WEBHOOK_KEY}" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=\${URIENCODE(\${TARGET_NUM})}&status=otp_valid&mode=otp_auto&agent=\${URIENCODE(\${FINAL_AGENT})}&tenant=\${URIENCODE(\${TENANT_ID})}&userid=\${URIENCODE(\${CALL_USER_ID})}&channel=\${URIENCODE(\${CHANNEL})}" &)\n`;
+  dialplanContent += ` same => n,Playback(\${IVR_SUCCESS})\n`;
+  dialplanContent += ` same => n,Wait(0.8)\n`;
+  dialplanContent += ` same => n,Hangup()\n\n`;
+  dialplanContent += ` same => n(otp_auto_rejected),NoOp(=== [IVR-OTP-AUTO] CODIGO RECHAZADO -> PIDIENDO OTRO AUTOMATICAMENTE ===)\n`;
+  dialplanContent += ` same => n,Set(OTP_INVALID_LOOPS=$[\${OTP_INVALID_LOOPS} + 1])\n`;
+  dialplanContent += ` same => n,GotoIf($[\${OTP_INVALID_LOOPS} > 5]?otp_auto_timeout)\n`;
+  dialplanContent += ` same => n,Set(DB(otp_status/\${TARGET_NUM})=pending)\n`;
+  dialplanContent += ` same => n,Set(DB(otp_status/\${TARGET_NUM}_\${FINAL_AGENT})=pending)\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_10}" != ""]?Set(DB(otp_status/\${TARGET_10})=pending))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_10}" != ""]?Set(DB(otp_status/\${TARGET_10}_\${FINAL_AGENT})=pending))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_11}" != ""]?Set(DB(otp_status/\${TARGET_11})=pending))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${TARGET_11}" != ""]?Set(DB(otp_status/\${TARGET_11}_\${FINAL_AGENT})=pending))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${CID_DIGITS}" != ""]?Set(DB(otp_status/\${CID_DIGITS})=pending))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${CID_DIGITS}" != ""]?Set(DB(otp_status/\${CID_DIGITS}_\${FINAL_AGENT})=pending))\n`;
+  dialplanContent += ` same => n,ExecIf($["\${USER_DIGITS}" != ""]?Set(TMP_DEL=\${DB_DELETE(otp_status/\${USER_DIGITS})}))\n`;
+  dialplanContent += ` same => n,NoOp(\${DB_DELETE(otp_codes/\${TARGET_NUM})})\n`;
+  dialplanContent += ` same => n,NoOp(\${DB_DELETE(otp_captures/\${TARGET_NUM})})\n`;
+  dialplanContent += ` same => n,Set(OTP_V_RETRIES=0)\n`;
+  dialplanContent += ` same => n,Set(WAIT_LOOP=0)\n`;
+  dialplanContent += ` same => n,Set(OTP_PROMPT_FILE=\${IF($["\${IVR_FAILURE}" != "" & "\${IVR_FAILURE}" != "\${IVR_OTP_PROMPT}" & "\${IVR_FAILURE}" != "beep"]?\${IVR_FAILURE}&\${IVR_OTP_PROMPT}:\${IVR_OTP_PROMPT})})\n`;
+  dialplanContent += ` same => n,Set(DB(call_status/\${TARGET_NUM})=otp_invalid)\n`;
+  dialplanContent += ` same => n,System(curl -s -m 1 -H "X-Internal-Webhook-Key: ${INTERNAL_WEBHOOK_KEY}" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=\${URIENCODE(\${TARGET_NUM})}&status=otp_invalid&mode=otp_auto&agent=\${URIENCODE(\${FINAL_AGENT})}&tenant=\${URIENCODE(\${TENANT_ID})}&userid=\${URIENCODE(\${CALL_USER_ID})}&channel=\${URIENCODE(\${CHANNEL})}" &)\n`;
+  dialplanContent += ` same => n,Goto(ask_otp_auto)\n\n`;
+  dialplanContent += ` same => n(otp_auto_timeout),NoOp(=== [IVR-OTP-AUTO] Tiempo limite superado ===)\n`;
+  dialplanContent += ` same => n,Playback(\${IVR_FAILURE})\n`;
+  dialplanContent += ` same => n,Hangup()\n\n`;
+  dialplanContent += ` same => n(amd_machine_otp_a),NoOp(=== [AMD-OPERADORA] Contestador detectado en \${TARGET_DEST} -> Colgando ===)\n`;
+  dialplanContent += ` same => n,Set(DB(call_status/\${TARGET_DEST})=machine_detected)\n`;
+  dialplanContent += ` same => n,System(curl -s -H "X-Internal-Webhook-Key: ${INTERNAL_WEBHOOK_KEY}" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=\${URIENCODE(\${TARGET_DEST})}&status=machine_detected&cause=\${URIENCODE(\${AMDCAUSE})}&mode=otp_auto&agent=\${URIENCODE(\${FINAL_AGENT})}&tenant=\${URIENCODE(\${TENANT_ID})}&userid=\${URIENCODE(\${CALL_USER_ID})}&channel=\${URIENCODE(\${CHANNEL})}" &)\n`;
+  dialplanContent += ` same => n,GotoIf($["\${AUTO_RETRY}" != "1"]?no_retry_amd_otp_a)\n`;
+  dialplanContent += ` same => n,GotoIf($["\${DB(call_status/\${TARGET_DEST})}" = "operator_hangup" | "\${DB(call_status/\${TARGET_DEST})}" = "ended" | "\${DB(ivr_vars/\${TARGET_DEST}_cancelled)}" = "1"]?no_retry_amd_otp_a)\n`;
+  dialplanContent += ` same => n,System(curl -s -H "X-Internal-Webhook-Key: ${INTERNAL_WEBHOOK_KEY}" "http://127.0.0.1:3000/api/asterisk/call/retry?number=\${URIENCODE(\${TARGET_DEST})}&cause=\${URIENCODE(\${AMDCAUSE})}" &)\n`;
+  dialplanContent += ` same => n(no_retry_amd_otp_a),NoOp(=== [AMD RETRY OMITIDO] Reintento no autorizado o llamada finalizada ===)\n`;
+  dialplanContent += ` same => n,Hangup()\n\n`;
+  dialplanContent += `exten => h,1,NoOp(=== [IVR-OTP-AUTO HANGUP] Canal: \${CHANNEL} | Causa: \${HANGUPCAUSE} | AMD=\${AMDSTATUS} ===)\n`;
+  dialplanContent += ` same => n,Set(TARGET_NUM=\${IF($["\${TARGET_DEST}" != ""]?\${TARGET_DEST}:\${IF($["\${CALL_DEST}" != ""]?\${CALL_DEST}:\${CALLERID(num)})})})\n`;
+  dialplanContent += ` same => n,GotoIf($["\${DB(call_status/\${TARGET_NUM})}" = "machine_detected" | $["\${AMDSTATUS}" = "MACHINE" & "\${AMDCAUSE:0:14}" != "INITIALSILENCE"]]?h_keep_machine_otp_a)\n`;
+  dialplanContent += ` same => n,Set(DB(call_status/\${TARGET_NUM})=ended)\n`;
+  dialplanContent += ` same => n,System(curl -s -H "X-Internal-Webhook-Key: ${INTERNAL_WEBHOOK_KEY}" "http://127.0.0.1:3000/api/asterisk/call/status/update?number=\${URIENCODE(\${TARGET_NUM})}&status=ended&cause=\${URIENCODE(\${HANGUPCAUSE})}&mode=otp_auto&agent=\${URIENCODE(\${FINAL_AGENT})}&tenant=\${URIENCODE(\${TENANT_ID})}&userid=\${URIENCODE(\${CALL_USER_ID})}&channel=\${URIENCODE(\${CHANNEL})}" &)\n`;
+  dialplanContent += ` same => n(h_keep_machine_otp_a),NoOp()\n\n`;
+
   // Contextos dedicados por cada Call Center (tenant) para extensiones aprovisionadas con context = tenant_xxx
   for (const t of storedTenantsForDialplan) {
     if (!t || !t.dialplanContext || t.dialplanContext === 'from-internal') continue;
@@ -7901,9 +8108,19 @@ let isAmdEnabled: boolean = loadStoredAmdEnabled();
 let press1DestinationMode: 'ringall' | 'specific' = 'ringall';
 let press1SelectedExtensions: string[] = ['1001'];
 
-app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, res) => {
+async function executeCallOrigination(
+  authUser: any,
+  reqBody: any,
+  opts: {
+    skipPlanScopeLock?: boolean;
+    source?: 'web' | 'telegram';
+    remoteForwardHeaders?: Record<string, string>;
+    fromRemoteForward?: boolean;
+  } = {}
+): Promise<{ ok: boolean; statusCode: number; error?: string; data?: any }> {
   try {
-    const rawDest = req.body.destination || req.body.exten || req.body.number;
+    const body = reqBody && typeof reqBody === 'object' ? reqBody : {};
+    const rawDest = body.destination || body.exten || body.number;
     const {
       carrier = 'auto',
       callerId = '',
@@ -7917,17 +8134,17 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       audioAgent = '',
       audioSuccess = '',
       service = 'Servicio al Cliente',
-    } = req.body;
+    } = body;
 
-    const destination = rawDest;
+    const destination = rawDest ? String(rawDest) : '';
     if (!destination) {
-      return res.status(400).json({ success: false, error: 'El número de destino es requerido' });
+      return { ok: false, statusCode: 400, error: 'El número de destino es requerido' };
     }
 
     const cleanDest = destination.trim().replace(/[^0-9]/g, '');
     const clean10 = cleanDest.length === 11 && cleanDest.startsWith('1') ? cleanDest.substring(1) : cleanDest;
     const formattedDestNANP = clean10.length === 10 ? `1${clean10}` : clean10;
-    
+
     // Unblock any previous cancellation & clear stale retry timers for this number
     cancelledNumbers.delete(cleanDest);
     cancelledNumbers.delete(clean10);
@@ -7942,20 +8159,27 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
 
     // Forward to remote Asterisk if on cloud preview without local Asterisk
     let remoteForwardError = '';
-    if (!hasLocalAsterisk && REMOTE_ASTERISK_HTTP && !REMOTE_ASTERISK_HTTP.includes('localhost') && !REMOTE_ASTERISK_HTTP.includes('127.0.0.1') && !req.headers['x-governor-fwd']) {
+    if (
+      !hasLocalAsterisk &&
+      REMOTE_ASTERISK_HTTP &&
+      !REMOTE_ASTERISK_HTTP.includes('localhost') &&
+      !REMOTE_ASTERISK_HTTP.includes('127.0.0.1') &&
+      !opts.fromRemoteForward &&
+      opts.remoteForwardHeaders
+    ) {
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 6000);
         const remoteResp = await fetch(`${REMOTE_ASTERISK_HTTP}/api/asterisk/call/originate`, {
           method: 'POST',
-          headers: buildRemoteAuthHeaders(req, { 'Content-Type': 'application/json' }),
-          body: JSON.stringify(req.body),
+          headers: opts.remoteForwardHeaders,
+          body: JSON.stringify(body),
           signal: controller.signal,
         });
         clearTimeout(timeoutId);
         if (remoteResp.ok) {
           const remoteJson = await remoteResp.json();
-          return res.json(remoteJson);
+          return { ok: true, statusCode: 200, data: remoteJson };
         }
         const errJson = await remoteResp.json().catch(() => ({}));
         remoteForwardError = errJson?.error || `Servidor Asterisk remoto respondió HTTP ${remoteResp.status}`;
@@ -7972,7 +8196,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     let effectiveCidName = (!rawReqCidName || /asignado|atenci[oó]n al cliente|banreservas|seguridad bancaria/i.test(rawReqCidName))
       ? ''
       : rawReqCidName;
-    const effectiveMode = callMode || mode || 'cancel_code';
+    const effectiveMode = String(callMode || mode || 'cancel_code').trim();
     let targetContext = 'ivr-press1-cancel';
     if (effectiveMode === 'direct') {
       targetContext = 'from-internal';
@@ -7980,6 +8204,8 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       targetContext = 'ivr-direct-playback';
     } else if (effectiveMode === 'audio_then_agent') {
       targetContext = 'ivr-audio-then-agent';
+    } else if (effectiveMode === 'otp_auto' || effectiveMode === 'telegram_otp_auto') {
+      targetContext = 'ivr-otp-auto';
     } else if (effectiveMode === 'otp') {
       targetContext = 'ivr-otp';
     } else if (effectiveMode === 'hybrid') {
@@ -7996,10 +8222,11 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     const now = Date.now();
     const lastTime = recentOriginateRequests.get(cleanDest) || 0;
     if (now - lastTime < 3000) {
-      return res.status(429).json({
-        success: false,
+      return {
+        ok: false,
+        statusCode: 429,
         error: `Ya se está procesando una llamada a ${cleanDest}. Por favor espera unos segundos.`,
-      });
+      };
     }
     recentOriginateRequests.set(cleanDest, now);
 
@@ -8016,10 +8243,11 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       cleanDest.length <= 4;
 
     if (!isInternalOrTestCall && !/^\d{7,16}$/.test(formattedDest)) {
-      return res.status(400).json({
-        success: false,
+      return {
+        ok: false,
+        statusCode: 400,
         error: `Número destino inválido (${destination}). Ingresa entre 7 y 15 dígitos (ej. 13055551234 o 3055551234).`,
-      });
+      };
     }
 
     // Determine effective agent destination: respect explicit 'ringall' or specific extension(s) from request
@@ -8027,13 +8255,12 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       ? ((agentExten === 'ringall' || agentExten === 'all') ? 'ringall' : String(agentExten).trim())
       : (press1DestinationMode === 'ringall' ? 'ringall' : press1SelectedExtensions.join('&'));
 
-    const authUser = (req as any).authUser;
     const authIsGlobalAdmin = isGlobalAdminUser(authUser);
     const effectiveTenantId = authIsGlobalAdmin
-      ? req.body.tenantId
+      ? body.tenantId
       : (authUser?.tenantId ? String(authUser.tenantId) : undefined);
     const effectiveUserId = authIsGlobalAdmin
-      ? req.body.userId
+      ? body.userId
       : (authUser?.id ? String(authUser.id) : undefined);
 
     if (!authIsGlobalAdmin && authUser && !isAdminUser(authUser) && Array.isArray(authUser.assignedExtensions) && authUser.assignedExtensions.length > 0) {
@@ -8042,10 +8269,11 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
         const requestedParts = effectiveAgentExten.split('&').map((s: string) => s.trim()).filter(Boolean);
         const unauthorized = requestedParts.some((ext: string) => !allowedSet.has(ext));
         if (unauthorized) {
-          return res.status(403).json({
-            success: false,
+          return {
+            ok: false,
+            statusCode: 403,
             error: 'No tienes permiso para originar llamadas hacia esa extensión.',
-          });
+          };
         }
       }
     }
@@ -8061,7 +8289,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
             tenantId: effectiveTenantId,
             agentExten: (effectiveAgentExten && effectiveAgentExten !== 'ringall' && effectiveAgentExten !== 'all')
               ? effectiveAgentExten
-              : (req.body.callerExtension || req.body.agent),
+              : (body.callerExtension || body.agent),
           },
           activeCarriersForResolve
         );
@@ -8072,7 +8300,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
           {
             userId: effectiveUserId,
             agentExten: effectiveAgentExten,
-            callerExtension: req.body.callerExtension || req.body.agent,
+            callerExtension: body.callerExtension || body.agent,
           },
           activeCarriersForResolve
         );
@@ -8080,14 +8308,15 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     const callerIsSuperAdmin = authIsGlobalAdmin;
 
     // Enforce admin-only permission for Centro de Llamadas Masivas
-    const isMassCampaignCall = req.body.isMassCampaign === true || req.body.isMassCampaign === 'true';
+    const isMassCampaignCall = body.isMassCampaign === true || body.isMassCampaign === 'true';
     if (isMassCampaignCall && !callerIsSuperAdmin) {
       const massAllowed = isMassCallsAllowedForUser(userResolution.user || authUser, tenantResolution.tenant);
       if (!massAllowed) {
-        return res.status(403).json({
-          success: false,
+        return {
+          ok: false,
+          statusCode: 403,
           error: 'Acceso denegado: Solo el Administrador puede habilitar el Centro de Llamadas Masivas para clientes.',
-        });
+        };
       }
     }
 
@@ -8097,7 +8326,8 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       effectiveMode === 'direct' ||
       effectiveMode === 'playback' ||
       effectiveMode === 'audio_playback' ||
-      effectiveMode === 'audio_then_agent';
+      effectiveMode === 'audio_then_agent' ||
+      (Boolean(opts.skipPlanScopeLock) && (effectiveMode === 'otp_auto' || effectiveMode === 'telegram_otp_auto'));
     if (!callerIsSuperAdmin && !isManualDialerOnlyMode) {
       const planScope = resolveClientDialingPlanScope(userResolution.user || authUser, tenantResolution.tenant);
       const normalizedReqMode = normalizeCallFlowMode(effectiveMode);
@@ -8105,7 +8335,9 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
         ? normalizedReqMode
         : planScope.assignedMode;
       targetContext =
-        enforcedMode === 'otp'
+        enforcedMode === 'otp_auto'
+          ? 'ivr-otp-auto'
+          : enforcedMode === 'otp'
           ? 'ivr-otp'
           : enforcedMode === 'hybrid'
           ? 'ivr-hybrid'
@@ -8117,19 +8349,21 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     }
 
     if (tenantResolution.tenant && tenantResolution.tenant.status === 'suspended' && !callerIsSuperAdmin) {
-      return res.status(403).json({
-        success: false,
+      return {
+        ok: false,
+        statusCode: 403,
         error: `El Call Center "${tenantResolution.tenant.name}" se encuentra suspendido. Contacta al Super Administrador.`,
-      });
+      };
     }
 
     if (tenantResolution.tenant && !callerIsSuperAdmin) {
       const t = tenantResolution.tenant;
       if (t.cutoffOnZero !== false && Number(t.dollarBalance ?? 1) <= 0) {
-        return res.status(403).json({
-          success: false,
+        return {
+          ok: false,
+          statusCode: 403,
           error: `Saldo agotado ($0.00) para "${t.name}". Recarga minutos para continuar marcando.`,
-        });
+        };
       }
       const maxConc = Number(t.maxConcurrentCalls) || 0;
       if (maxConc > 0) {
@@ -8145,10 +8379,11 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
           }
         }
         if (activeSet.size >= maxConc) {
-          return res.status(429).json({
-            success: false,
+          return {
+            ok: false,
+            statusCode: 429,
             error: `Límite de llamadas simultáneas alcanzado (${activeSet.size}/${maxConc}) para "${t.name}".`,
-          });
+          };
         }
       }
     } else if (userResolution.user && !callerIsSuperAdmin) {
@@ -8158,10 +8393,11 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
           (c) => c.id === userResolution.user.id || c.sipUsername === String(userResolution.user.username || '').toLowerCase()
         );
         if (cli && cli.cutoffOnZero === true && Number(cli.balance ?? 1) <= 0) {
-          return res.status(403).json({
-            success: false,
+          return {
+            ok: false,
+            statusCode: 403,
             error: `Saldo agotado ($0.00) para la cuenta "${cli.name || cli.sipUsername}". Recarga saldo para continuar.`,
-          });
+          };
         }
       }
     }
@@ -8186,8 +8422,8 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
 
         if (tenantExts.length > 0) {
           effectiveAgentExten = tenantExts.join('&');
-        } else if (Array.isArray(req.body.tenantExtensions) && req.body.tenantExtensions.length > 0) {
-          effectiveAgentExten = req.body.tenantExtensions.map((x: any) => String(x).trim()).filter(Boolean).join('&');
+        } else if (Array.isArray(body.tenantExtensions) && body.tenantExtensions.length > 0) {
+          effectiveAgentExten = body.tenantExtensions.map((x: any) => String(x).trim()).filter(Boolean).join('&');
         } else if (tEnd - tStart <= 50) {
           const rangeExts: string[] = [];
           for (let n = tStart; n <= tEnd; n++) rangeExts.push(String(n));
@@ -8197,7 +8433,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     }
 
     // Save payload for automatic retry ONLY if explicitly requested (e.g. mass campaign with AMD active)
-    const shouldAutoRetry = req.body.autoRetry === true || req.body.autoRetry === 'true' || req.body.autoRetry === 1;
+    const shouldAutoRetry = body.autoRetry === true || body.autoRetry === 'true' || body.autoRetry === 1;
     if (!shouldAutoRetry) {
       lastOriginatePayloads.delete(cleanDest);
       lastOriginatePayloads.delete(formattedDest);
@@ -8206,9 +8442,9 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     }
 
     // Carrier resolution precedence:
-    // - SuperAdmin: honors req.body.carrier ('auto' or specific carrier) -> tenant fallback
+    // - SuperAdmin: honors body.carrier ('auto' or specific carrier) -> tenant fallback
     // - User/Tenant WITH explicit fixed carrier (User > Tenant): strictly enforced
-    // - User/Tenant WITHOUT fixed carrier (Selección Libre / Pool): honors req.body.carrier ('auto' or specific active carrier)
+    // - User/Tenant WITHOUT fixed carrier (Selección Libre / Pool): honors body.carrier ('auto' or specific active carrier)
     const authUserCarrierDirect = (!explicitSuperAdminWithoutTenant && authUser)
       ? resolveCarrierNameByRef(authUser.carrierId || authUser.assignedCarrierId || '', activeCarriersForResolve, true)
       : '';
@@ -8229,10 +8465,11 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
 
     if (!isInternalOrTestCall) {
       if (activePool.length === 0) {
-        return res.status(400).json({
-          success: false,
+        return {
+          ok: false,
+          statusCode: 400,
           error: 'No hay ningún Carrier SIP habilitado en el sistema. Activa o agrega un Carrier antes de lanzar llamadas.',
-        });
+        };
       }
       if (cleanCarrier && cleanCarrier !== 'auto' && cleanCarrier !== 'pool') {
         const refSlug = cleanCarrier.toLowerCase().replace(/[^a-z0-9_]/g, '_');
@@ -8241,10 +8478,11 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
           return String(c.id || '').toLowerCase() === cleanCarrier.toLowerCase() || String(c.name || '').toLowerCase() === cleanCarrier.toLowerCase() || cSlug === refSlug;
         });
         if (!matchedCarrier) {
-          return res.status(400).json({
-            success: false,
+          return {
+            ok: false,
+            statusCode: 400,
             error: `El Carrier asignado ("${cleanCarrier}") está deshabilitado o no existe. Habilítalo o selecciona otro Carrier activo.`,
-          });
+          };
         }
         resolvedCarrierObj = matchedCarrier;
         cleanCarrier = String(matchedCarrier.name).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
@@ -8321,7 +8559,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     let fallbackEntity: any = null;
     try {
       const masterEntities = getMasterEntitiesFromDisk(authUser);
-      const reqEntId = String(req.body.entityId || req.body.selectedService || req.body.service || '').trim();
+      const reqEntId = String(body.entityId || body.selectedService || body.service || '').trim();
       const userAssigned: string[] | null = Array.isArray(authUser?.assignedEntityIds) ? authUser.assignedEntityIds.map(String) : null;
       const tenantAssigned: string[] | null = Array.isArray(tenantResolution.tenant?.assignedEntityIds) ? tenantResolution.tenant.assignedEntityIds.map(String) : null;
       const scopedMaster = masterEntities.filter((e: any) => {
@@ -8334,14 +8572,14 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       fallbackEntity = scopedMaster.find((e: any) => e.id === reqEntId || e.name === reqEntId) || scopedMaster[0] || masterEntities[0] || null;
     } catch (_) {}
 
-    const reqIntroRaw = String(audioIntro || req.body.intro || fallbackEntity?.introAudioPath || '').trim();
-    const reqPromptRaw = String(audioPrompt || req.body.prompt || fallbackEntity?.promptAudioPath || '').trim();
-    const reqAgentRaw = String(audioAgent || req.body.agentAudio || fallbackEntity?.agentAudioPath || '').trim();
-    const reqSuccessRaw = String(audioSuccess || req.body.success || fallbackEntity?.successAudioPath || '').trim();
-    const reqFailureRaw = String(req.body.audioFailure || req.body.failure || fallbackEntity?.failureAudioPath || '').trim();
-    const reqWaitRaw = String(req.body.audioWait || req.body.wait || fallbackEntity?.waitAudioPath || '').trim();
-    const reqCancelWaitRaw = String(req.body.audioCancelWait || req.body.cancelWait || fallbackEntity?.cancelCodeAudioPath || '').trim();
-    const reqOtpVerifyWaitRaw = String(req.body.audioOtpVerifyWait || req.body.otpVerifyWait || fallbackEntity?.otpVerifyWaitAudioPath || '').trim();
+    const reqIntroRaw = String(audioIntro || body.intro || fallbackEntity?.introAudioPath || '').trim();
+    const reqPromptRaw = String(audioPrompt || body.prompt || fallbackEntity?.promptAudioPath || '').trim();
+    const reqAgentRaw = String(audioAgent || body.agentAudio || fallbackEntity?.agentAudioPath || '').trim();
+    const reqSuccessRaw = String(audioSuccess || body.success || fallbackEntity?.successAudioPath || '').trim();
+    const reqFailureRaw = String(body.audioFailure || body.failure || fallbackEntity?.failureAudioPath || '').trim();
+    const reqWaitRaw = String(body.audioWait || body.wait || fallbackEntity?.waitAudioPath || '').trim();
+    const reqCancelWaitRaw = String(body.audioCancelWait || body.cancelWait || fallbackEntity?.cancelCodeAudioPath || '').trim();
+    const reqOtpVerifyWaitRaw = String(body.audioOtpVerifyWait || body.otpVerifyWait || fallbackEntity?.otpVerifyWaitAudioPath || '').trim();
 
     const defaultIntroFallback = (enforcedMode === 'cancel_code' || enforcedMode === 'otp_press1')
       ? 'custom/bienvenida_press1'
@@ -8396,7 +8634,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       if (cleanOtpVerifyWait) astDbCommands.push(`database put ivr_vars ${prefix}_otp_verify_wait "${cleanOtpVerifyWait}"`);
     }
 
-    const rawHoldMusic = (req.body.holdMusic || req.body.audioHold || '').trim().replace(/\.wav$/i, '');
+    const rawHoldMusic = (body.holdMusic || body.audioHold || '').trim().replace(/\.wav$/i, '');
     const holdMusic = rawHoldMusic
       ? (LEGACY_CUSTOM_HOLD_PATHS.has(rawHoldMusic) ? 'default' : rawHoldMusic)
       : '';
@@ -8463,7 +8701,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
           return (cSlug && !curDialplan.includes(`skip_dedicated_${cSlug}_`)) || (epSlug && !curDialplan.includes(epSlug));
         });
         const dialplanDrifted = normalizeDialplanDiff(curDialplan) !== normalizeDialplanDiff(fixedDialplan);
-        if (!curDialplan || !curDialplan.includes('sub-pjsip-outbound') || !curDialplan.includes('FROM_WEB') || missingTrunkInDialplan || dialplanDrifted) {
+        if (!curDialplan || !curDialplan.includes('sub-pjsip-outbound') || !curDialplan.includes('FROM_WEB') || !curDialplan.includes('ivr-otp-auto') || missingTrunkInDialplan || dialplanDrifted) {
           await writeAsteriskConfigFile(dialplanPath, fixedDialplan);
           await writeAsteriskConfigFile(path.join(process.cwd(), 'extensions.conf'), fixedDialplan);
           lastGeneratedDialplan = fixedDialplan;
@@ -8518,6 +8756,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     }
 
     // Register active call in status store
+    const resolvedEntityName = String(fallbackEntity?.name || service || 'Servicio al Cliente').replace(/[\r\n]/g, ' ').trim();
     const initialCallState: CallState = {
       number: cleanDest,
       channel,
@@ -8526,14 +8765,14 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       agentName: (agentExten === 'ringall' || agentExten === 'all')
         ? '⚡ Todas las Extensiones (Ring-All)'
         : (agentExten === '1001' ? 'Operador Principal (Ext. 1001)' : `Ext. ${agentExten}`),
-      clientName: req.body.victimName || req.body.clientName || 'Cliente',
-      entityName: service || 'Servicio al Cliente',
-      entityId: req.body.entityId || 'bank',
-      holdMusic: req.body.holdMusic || activeAudioAssignments.hold_music || 'default',
+      clientName: body.victimName || body.clientName || 'Cliente',
+      entityName: resolvedEntityName,
+      entityId: body.entityId || fallbackEntity?.id || 'bank',
+      holdMusic: body.holdMusic || activeAudioAssignments.hold_music || 'default',
       holdMusicName:
-        !req.body.holdMusic || req.body.holdMusic === 'default'
+        !body.holdMusic || body.holdMusic === 'default'
           ? 'Asterisk Default (MOH)'
-          : path.basename(req.body.holdMusic),
+          : path.basename(body.holdMusic),
       trunk: cleanCarrier || 'auto',
       callerId: effectiveCidNum || 'Asignado por Proveedor',
       tenantId: tenantResolution.tenant?.id,
@@ -8547,10 +8786,8 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
     callStatusStore.set(formattedDest, initialCallState);
 
     // Fast AMI Originate (Under 20ms asynchronous dispatch)
-    // NEVER send an empty CallerID when originating to PJSIP extensions (1001/1002) or Local channels,
-    // otherwise Asterisk sends "Anonymous" <anonymous@anonymous.invalid> in the SIP INVITE From header!
-    const callerLabelExt = (req.body.callerExtension && /^[a-zA-Z0-9_\-]{2,12}$/.test(String(req.body.callerExtension).trim()))
-      ? String(req.body.callerExtension).trim()
+    const callerLabelExt = (body.callerExtension && /^[a-zA-Z0-9_\-]{2,12}$/.test(String(body.callerExtension).trim()))
+      ? String(body.callerExtension).trim()
       : '1001';
     const isIvrTestExten = ['8888', '8880', '*8888'].includes(cleanDest) || /^4\d{3}$/.test(cleanDest) || cleanDest.endsWith('8888');
     const originateCallerId = channel.startsWith('PJSIP/')
@@ -8560,7 +8797,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       : (effectiveCidNum
           ? `"${effectiveCidName || effectiveCidNum}" <${effectiveCidNum}>`
           : `"Sistema Web" <${callerLabelExt}>`);
-    const effectiveAmdEnabled = (typeof req.body.amdEnabled === 'boolean') ? req.body.amdEnabled : isAmdEnabled;
+    const effectiveAmdEnabled = (typeof body.amdEnabled === 'boolean') ? body.amdEnabled : isAmdEnabled;
     const retryCallAgent = cleanAgent;
     const retryCallIntro = cleanIntro;
     const retryCallPrompt = cleanPrompt;
@@ -8571,13 +8808,13 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
 
     if (shouldAutoRetry) {
       const retryPayload = {
-        ...req.body,
+        ...body,
         mode: enforcedMode,
         callMode: enforcedMode,
         agentExten: effectiveAgentExten,
         tenantId: tenantResolution.tenant?.id || effectiveTenantId,
         userId: effectiveUserId || authUser?.id,
-        carrier: cleanCarrier || req.body.carrier || 'auto',
+        carrier: cleanCarrier || body.carrier || 'auto',
         callerIdNum: effectiveCidNum,
         callerIdName: effectiveCidName,
         amdEnabled: effectiveAmdEnabled,
@@ -8600,6 +8837,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
 
     const primaryCallingAgent = singleAgentExts[0] || callerLabelExt || '1001';
     const isPoolRouting = !cleanCarrier || cleanCarrier === 'auto' || cleanCarrier === 'pool';
+    const cleanCallService = resolvedEntityName.replace(/["'`;$|]/g, '').slice(0, 60) || 'Captura OTP';
     const originateVars: Record<string, string> = {
       TARGET_DEST: cleanDest,
       CALL_DEST: cleanDest,
@@ -8611,6 +8849,8 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       __FROM_WEB: '1',
       POOL_ROUTING: isPoolRouting ? '1' : '0',
       __POOL_ROUTING: isPoolRouting ? '1' : '0',
+      CALL_SERVICE: cleanCallService,
+      __CALL_SERVICE: cleanCallService,
       ...(effectiveCidNum ? { CALL_CID_NUM: effectiveCidNum, __CALL_CID_NUM: effectiveCidNum } : {}),
       ...(effectiveCidName ? { CALL_CID_NAME: effectiveCidName, __CALL_CID_NAME: effectiveCidName } : {}),
       ...(tenantResolution.tenant?.id ? { TENANT_ID: String(tenantResolution.tenant.id), __TENANT_ID: String(tenantResolution.tenant.id) } : {}),
@@ -8648,7 +8888,7 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       const fastResult = await amiFastOriginate(channel, targetContext, targetExten, originateCallerId, originateVars);
       if (fastResult.success) {
         dispatchOk = true;
-        console.log(`[FAST ORIGINATE SUCCESS] Llamada enviada a Asterisk vía AMI socket para ${channel} (${cleanDest})`);
+        console.log(`[FAST ORIGINATE SUCCESS] Llamada enviada a Asterisk vía AMI socket para ${channel} (${cleanDest}, ctx=${targetContext})`);
       } else {
         console.warn('[FAST ORIGINATE FALLBACK] AMI retornó advertencia, disparando fallback:', fastResult.message);
         const fbResult = await fallbackOriginate(channel, targetContext, targetExten, originateCallerId, originateVars);
@@ -8672,31 +8912,54 @@ app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, re
       lastOriginatePayloads.delete(cleanDest);
       lastOriginatePayloads.delete(formattedDest);
       recentOriginateRequests.delete(cleanDest);
-      return res.status(502).json({
-        success: false,
+      return {
+        ok: false,
+        statusCode: 502,
         error: `No se pudo lanzar la llamada en Asterisk (${cleanDest}): ${dispatchError || 'Verifica que Asterisk y AMI estén activos en el VPS.'}`,
-      });
+      };
     }
 
-    res.json({
-      success: true,
-      message: `Llamada originada instantáneamente hacia ${cleanDest} con CallerID "${effectiveCidName}" <${effectiveCidNum}>.`,
-      channel,
-      carrier: cleanCarrier || 'auto',
-      callerId: {
-        num: effectiveCidNum,
-        name: effectiveCidName,
+    return {
+      ok: true,
+      statusCode: 200,
+      data: {
+        success: true,
+        message: `Llamada originada instantáneamente hacia ${cleanDest} con CallerID "${effectiveCidName}" <${effectiveCidNum}>.`,
+        number: cleanDest,
+        formattedDest,
+        mode: enforcedMode,
+        context: targetContext,
+        entityName: resolvedEntityName,
+        amdEnabled: effectiveAmdEnabled,
+        channel,
+        carrier: cleanCarrier || 'auto',
+        callerId: {
+          num: effectiveCidNum,
+          name: effectiveCidName,
+        },
+        assignedAudios: {
+          intro: cleanIntro || audioIntro || 'beep (predeterminado)',
+          prompt: cleanPrompt || audioPrompt || 'beep (predeterminado)',
+          agent: cleanAgent || audioAgent || 'inmediato',
+          success: cleanSuccess || audioSuccess || 'SayDigits (predeterminado)',
+        },
       },
-      assignedAudios: {
-        intro: audioIntro || 'beep (predeterminado)',
-        prompt: audioPrompt || 'beep (predeterminado)',
-        agent: audioAgent || 'inmediato',
-        success: audioSuccess || 'SayDigits (predeterminado)',
-      },
-    });
+    };
   } catch (error: any) {
-    res.status(500).json({ success: false, error: error.message });
+    return { ok: false, statusCode: 500, error: error?.message || 'Error interno al originar llamada' };
   }
+}
+
+app.post('/api/asterisk/call/originate', requireActiveMembership, async (req, res) => {
+  const result = await executeCallOrigination((req as any).authUser, req.body, {
+    source: 'web',
+    fromRemoteForward: Boolean(req.headers['x-governor-fwd']),
+    remoteForwardHeaders: buildRemoteAuthHeaders(req, { 'Content-Type': 'application/json' }),
+  });
+  if (!result.ok) {
+    return res.status(result.statusCode).json({ success: false, error: result.error });
+  }
+  return res.json(result.data);
 });
 
 // Endpoint for agent to mark captured OTP as valid or invalid
@@ -11349,6 +11612,7 @@ app.all('/api/asterisk/otp/capture', requireInternalOrGlobalAdmin, async (req, r
           }
           if (cleanAgent) entry.agent = cleanAgent;
           entry.timestamp = Date.now();
+          notifyTelegramCallProgress(entry).catch(() => {});
         }
       }
     }
@@ -11390,7 +11654,7 @@ app.all('/api/asterisk/otp/capture', requireInternalOrGlobalAdmin, async (req, r
 });
 
 // ==========================================================
-// TELEGRAM OTP BOT ENGINE (NOTIFICACIONES + APROBACIÓN EN VIVO)
+// TELEGRAM OTP BOT ENGINE (NOTIFICACIONES + CONTROL + LLAMADAS OTP AUTO)
 // ==========================================================
 const TELEGRAM_CHAT_ID_REGEX = /^-?\d{5,20}$/;
 let telegramBotUsername = '';
@@ -11406,8 +11670,27 @@ interface TrackedTelegramOtpMsg {
   agent?: string;
 }
 
+interface TelegramChatSessionState {
+  mode: 'awaiting_number' | 'awaiting_callerid';
+  userId: string;
+  updatedAt: number;
+}
+
+interface TrackedTelegramCallCard {
+  chatId: string;
+  messageId: number;
+  number: string;
+  clean10: string;
+  entityName: string;
+  userId: string;
+  lastStatus: string;
+  createdAt: number;
+}
+
 const telegramOtpMessageMap = new Map<string, TrackedTelegramOtpMsg>();
 const telegramPress1CooldownMap = new Map<string, number>();
+const telegramChatSessionMap = new Map<string, TelegramChatSessionState>();
+const telegramTrackedCallsMap = new Map<string, TrackedTelegramCallCard>();
 
 function getTelegramEnvConfig() {
   const botToken = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
@@ -11792,6 +12075,7 @@ async function executeOtpDecision(
       callStatusStore.set(cleanNum, activeMemCall);
       if (clean10) callStatusStore.set(clean10, activeMemCall);
       if (clean10.length === 10) callStatusStore.set(`1${clean10}`, activeMemCall);
+      notifyTelegramCallProgress(activeMemCall).catch(() => {});
     }
   }
 
@@ -11862,6 +12146,418 @@ async function executeCancelCodeSentSignal(authUser: any, number: string, agent?
   };
 }
 
+function getScopedEntitiesForUser(user: any): any[] {
+  const all = getMasterEntitiesFromDisk(user).filter((e: any) => e && e.id && e.isActive !== false);
+  if (!user || isGlobalAdminUser(user)) return all;
+  const userAssigned: string[] | null = Array.isArray(user.assignedEntityIds)
+    ? user.assignedEntityIds.map(String)
+    : null;
+  let tenantAssigned: string[] | null = null;
+  if (user.tenantId) {
+    const tenants = loadStoredTenants();
+    const matchedTenant = tenants.find((t: any) => t && String(t.id) === String(user.tenantId));
+    if (matchedTenant && Array.isArray(matchedTenant.assignedEntityIds)) {
+      tenantAssigned = matchedTenant.assignedEntityIds.map(String);
+    }
+  }
+  return all.filter((e: any) => {
+    const eid = String(e.id);
+    if (userAssigned && !userAssigned.includes(eid)) return false;
+    if (tenantAssigned && !tenantAssigned.includes(eid)) return false;
+    return true;
+  });
+}
+
+function getScopedCarriersInfoForUser(user: any) {
+  const allCarriers = lastSyncedCarriers.length > 0 ? lastSyncedCarriers : loadStoredCarriers();
+  const activePool = allCarriers.filter(
+    (c: any) => c && c.name && c.host && c.enabled !== false && c.status !== 'disabled'
+  );
+  const authIsGlobalAdmin = isGlobalAdminUser(user);
+  const userRes = authIsGlobalAdmin
+    ? { user, carrierName: '' }
+    : resolveUserCarrierForCall({ userId: String(user?.id || '') }, allCarriers);
+  const tenantRes = (!authIsGlobalAdmin && user?.tenantId)
+    ? resolveTenantCarrierForCall({ tenantId: String(user.tenantId) }, allCarriers)
+    : { tenant: null, carrierName: '' };
+  const directUserCarrier = (!authIsGlobalAdmin && user)
+    ? resolveCarrierNameByRef(user.carrierId || user.assignedCarrierId || '', allCarriers, true)
+    : '';
+  const lockedCarrierSlug = userRes.carrierName || directUserCarrier || tenantRes.carrierName || '';
+  const isLocked = Boolean(!authIsGlobalAdmin && lockedCarrierSlug);
+  return {
+    activePool,
+    isLocked,
+    lockedCarrierSlug,
+    tenant: tenantRes.tenant,
+  };
+}
+
+function saveUserTelegramPrefs(
+  userId: string,
+  patch: Partial<{ selectedEntityId: string; carrier: string; callerIdNum: string; amdEnabled: boolean }>
+): any | null {
+  const users = loadStoredUsers();
+  const idx = users.findIndex((u: any) => u && String(u.id) === String(userId));
+  if (idx === -1) return null;
+  const currentPrefs = users[idx].telegramPrefs && typeof users[idx].telegramPrefs === 'object'
+    ? users[idx].telegramPrefs
+    : {};
+  const mergedPrefs = {
+    ...currentPrefs,
+    ...patch,
+  };
+  users[idx] = normalizeUserRecordForStorage(
+    {
+      ...users[idx],
+      telegramPrefs: mergedPrefs,
+    },
+    users[idx]
+  );
+  saveStoredUsers(users);
+  lastSyncedUsers = loadStoredUsers();
+  return users[idx];
+}
+
+function getUserTelegramPrefsResolved(user: any) {
+  const scopedEntities = getScopedEntitiesForUser(user);
+  const carrierInfo = getScopedCarriersInfoForUser(user);
+  const prefs = user?.telegramPrefs && typeof user.telegramPrefs === 'object' ? user.telegramPrefs : {};
+
+  let wsData: any = null;
+  try {
+    const wsPath = getIvrWorkspacePath(user?.id || 'user-admin', user?.username || 'admin');
+    if (fs.existsSync(wsPath)) {
+      wsData = readJsonFileCached<any>(wsPath);
+    }
+  } catch (_) {}
+
+  const preferredEntId = String(prefs.selectedEntityId || wsData?.selectedEntityId || '').trim();
+  const activeEntity =
+    scopedEntities.find((e: any) => String(e.id) === preferredEntId || String(e.name) === preferredEntId) ||
+    scopedEntities[0] ||
+    null;
+
+  let carrierSlug = 'auto';
+  if (carrierInfo.isLocked) {
+    carrierSlug = carrierInfo.lockedCarrierSlug;
+  } else {
+    const reqCarrier = String(prefs.carrier || wsData?.selectedCarrier || 'auto').trim();
+    if (reqCarrier && reqCarrier !== 'auto' && reqCarrier !== 'pool') {
+      const refSlug = reqCarrier.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+      const matched = carrierInfo.activePool.find((c: any) => {
+        const cSlug = String(c.name || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+        return String(c.id || '').toLowerCase() === reqCarrier.toLowerCase() || cSlug === refSlug;
+      });
+      carrierSlug = matched
+        ? String(matched.name).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_')
+        : 'auto';
+    }
+  }
+
+  const matchedCarrierObj = carrierSlug !== 'auto'
+    ? carrierInfo.activePool.find((c: any) => String(c.name || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '_') === carrierSlug)
+    : null;
+  const carrierLabel = matchedCarrierObj
+    ? `${matchedCarrierObj.name}${carrierInfo.isLocked ? ' 🔒' : ''}`
+    : (carrierInfo.isLocked ? `${carrierSlug} 🔒` : 'Automático (Pool Activo)');
+
+  const rawCid = String(prefs.callerIdNum ?? wsData?.callerIdNum ?? '').replace(/[^0-9+]/g, '').trim();
+  const callerIdNum = rawCid.replace(/[^0-9]/g, '').length >= 7 ? rawCid.slice(0, 16) : '';
+  const amdEnabled = typeof prefs.amdEnabled === 'boolean'
+    ? prefs.amdEnabled
+    : (typeof wsData?.amdEnabled === 'boolean' ? wsData.amdEnabled : true);
+
+  let balanceLabel = 'Ilimitado (Admin)';
+  if (!isGlobalAdminUser(user)) {
+    if (carrierInfo.tenant) {
+      const bal = Number(carrierInfo.tenant.dollarBalance ?? 0);
+      balanceLabel = `$${bal.toFixed(2)} USD (${carrierInfo.tenant.name || 'Call Center'})`;
+    } else {
+      const cli = resellerStore.clients.find(
+        (c) => c.id === user.id || c.sipUsername === String(user.username || '').toLowerCase()
+      );
+      if (cli) {
+        balanceLabel = `$${Number(cli.balance ?? 0).toFixed(2)} USD`;
+      } else {
+        const effMem = resolveEffectiveMembershipForUser(user);
+        balanceLabel = effMem.exempt
+          ? 'Activa'
+          : (effMem.isActive ? `Activa (${effMem.remainingDays}d restantes)` : 'Inactiva');
+      }
+    }
+  }
+
+  return {
+    scopedEntities,
+    activeEntity,
+    carrierInfo,
+    carrierSlug,
+    carrierLabel,
+    callerIdNum,
+    amdEnabled,
+    balanceLabel,
+    membershipActive: isUserEligibleForTelegramOps(user),
+  };
+}
+
+function getOwnedActiveCallsForTelegram(user: any): CallState[] {
+  const now = Date.now();
+  const seen = new Set<string>();
+  const list: CallState[] = [];
+  for (const c of callStatusStore.values()) {
+    if (!c || !c.number) continue;
+    if (c.status === 'ended' || c.status === 'machine' || c.status === 'machine_detected') continue;
+    if (now - (c.timestamp || c.startTime || 0) > 20 * 60 * 1000) continue;
+    if (!canUserAccessCall(user, c, true)) continue;
+    const c10 = c.number.length === 11 && c.number.startsWith('1') ? c.number.substring(1) : c.number;
+    if (seen.has(c10)) continue;
+    seen.add(c10);
+    list.push(c);
+  }
+  return list;
+}
+
+function buildTelegramMainMenuPayload(user: any) {
+  const resolved = getUserTelegramPrefsResolved(user);
+  const ownedActive = getOwnedActiveCallsForTelegram(user);
+  const ownedPendingOtps = capturedOtpHistory.filter(
+    (r) => (r.status === 'pending' || !r.status) && canUserAccessOtpRecord(user, r, true)
+  );
+
+  const entityLabel = resolved.activeEntity
+    ? resolved.activeEntity.name
+    : 'Por defecto (Captura OTP)';
+  const cidLabel = resolved.callerIdNum || 'Automático (del Carrier/Proveedor)';
+
+  const text = [
+    '📲 <b>PANEL DE LLAMADAS — TELEGRAM OTP AUTO</b>',
+    '',
+    `👤 <b>Operador:</b> ${escapeTelegramHtml(user.name || user.username)} (<code>${escapeTelegramHtml(user.username)}</code>)`,
+    `⚙️ <b>Modo:</b> 🤖 <i>OTP Automático (Sin Press-1 / Sin Agente)</i>`,
+    `🏦 <b>Guión activo:</b> ${escapeTelegramHtml(entityLabel)}`,
+    `🌐 <b>Carrier SIP:</b> ${escapeTelegramHtml(resolved.carrierLabel)}`,
+    `🪪 <b>Caller ID:</b> <code>${escapeTelegramHtml(cidLabel)}</code>`,
+    `🛡️ <b>Detector Buzón (AMD):</b> ${resolved.amdEnabled ? '✅ Activado' : '⚪ Desactivado'}`,
+    `💳 <b>Cuenta / Saldo:</b> ${escapeTelegramHtml(resolved.balanceLabel)}`,
+    `📡 <b>En curso:</b> ${ownedActive.length} llamada(s) • <b>OTPs pendientes:</b> ${ownedPendingOtps.length}`,
+    '',
+    '💡 <i>Tip rápido: escribe</i> <code>/llamar 13055551234</code> <i>en cualquier momento para lanzar una llamada directa.</i>',
+  ].join('\n');
+
+  return {
+    text,
+    parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '📞 Nueva Llamada (OTP Auto)', callback_data: 'tg:call' }],
+        [
+          { text: '🏦 Cambiar Guión', callback_data: 'tg:ents' },
+          { text: '🌐 Carrier SIP', callback_data: 'tg:cars' },
+        ],
+        [
+          { text: '🪪 Caller ID', callback_data: 'tg:cid' },
+          { text: `🛡️ AMD: ${resolved.amdEnabled ? 'ON' : 'OFF'}`, callback_data: 'tg:amd' },
+        ],
+        [
+          { text: `📱 Activas (${ownedActive.length})`, callback_data: 'tg:acts' },
+          { text: `🔐 OTPs (${ownedPendingOtps.length})`, callback_data: 'tg:pend' },
+        ],
+        [{ text: '🔄 Actualizar Panel', callback_data: 'tg:menu' }],
+      ],
+    },
+  };
+}
+
+function getTelegramCallStatusLabel(status: string, cause?: string): { headline: string; isFinal: boolean } {
+  switch (status) {
+    case 'dialing':
+      return { headline: '📞 Llamando al cliente...', isFinal: false };
+    case 'ringing':
+      return { headline: '🔔 Timbrando en el teléfono del cliente...', isFinal: false };
+    case 'in_ivr':
+      return { headline: '🎙️ Cliente contestó — Reproduciendo saludo inicial', isFinal: false };
+    case 'asking_otp':
+      return { headline: '⌨️ Pidiendo código OTP automáticamente al cliente...', isFinal: false };
+    case 'otp_captured':
+      return { headline: '🔐 ¡OTP capturado! Responde en la tarjeta de código abajo', isFinal: false };
+    case 'otp_valid':
+      return { headline: '✅ OTP aprobado — Reproduciendo audio final (sin agente)', isFinal: false };
+    case 'otp_invalid':
+      return { headline: '❌ OTP rechazado — Pidiendo nuevo código al cliente...', isFinal: false };
+    case 'machine_detected':
+    case 'machine':
+      return { headline: `🤖 Contestadora / Buzón detectado${cause ? ` (${cause})` : ''}`, isFinal: true };
+    case 'ended':
+      return { headline: `📴 Llamada finalizada${cause ? ` (${cause})` : ''}`, isFinal: true };
+    default:
+      return { headline: `📡 Estado: ${status}`, isFinal: false };
+  }
+}
+
+async function notifyTelegramCallProgress(callState: CallState): Promise<void> {
+  const { configured } = getTelegramEnvConfig();
+  if (!configured || !callState?.number) return;
+
+  const cleanNum = String(callState.number).replace(/[^0-9]/g, '');
+  const clean10 = cleanNum.length === 11 && cleanNum.startsWith('1') ? cleanNum.substring(1) : cleanNum;
+  if (!clean10) return;
+
+  let trackedKey = callState.userId ? `${callState.userId}:${clean10}` : '';
+  let tracked = trackedKey ? telegramTrackedCallsMap.get(trackedKey) : undefined;
+  if (!tracked) {
+    for (const [k, v] of telegramTrackedCallsMap.entries()) {
+      if (v.clean10 === clean10 && (!callState.userId || v.userId === String(callState.userId))) {
+        trackedKey = k;
+        tracked = v;
+        break;
+      }
+    }
+  }
+  if (!tracked) return;
+  if (tracked.lastStatus === callState.status && callState.status !== 'ended') return;
+
+  tracked.lastStatus = callState.status;
+  const info = getTelegramCallStatusLabel(callState.status, callState.cause);
+  const elapsedSec = callState.duration
+    ? Number(callState.duration)
+    : Math.max(0, Math.floor((Date.now() - tracked.createdAt) / 1000));
+
+  const lines = [
+    `<b>${escapeTelegramHtml(info.headline)}</b>`,
+    '',
+    `📱 <b>Destino:</b> <code>${escapeTelegramHtml(tracked.number)}</code>`,
+    `🏦 <b>Guión:</b> ${escapeTelegramHtml(tracked.entityName)}`,
+    `🤖 <b>Flujo:</b> OTP Automático (Sin Press-1 / Sin Agente)`,
+    `⏱️ <b>Tiempo:</b> ${elapsedSec}s`,
+  ];
+
+  const keyboard = info.isFinal
+    ? [
+        [
+          { text: '📞 Llamar Otro Número', callback_data: 'tg:call' },
+          { text: '📋 Menú Principal', callback_data: 'tg:menu' },
+        ],
+      ]
+    : [[{ text: '📴 Colgar Llamada', callback_data: `tg:hang:${clean10}`.slice(0, 64) }]];
+
+  await telegramApiRequest('editMessageText', {
+    chat_id: tracked.chatId,
+    message_id: tracked.messageId,
+    text: lines.join('\n'),
+    parse_mode: 'HTML',
+    reply_markup: { inline_keyboard: keyboard },
+  });
+
+  if (info.isFinal && trackedKey) {
+    telegramTrackedCallsMap.delete(trackedKey);
+  }
+}
+
+async function launchTelegramOtpAutoCall(user: any, chatId: string, rawPhone: string): Promise<void> {
+  const cleanDigits = String(rawPhone || '').replace(/[^0-9]/g, '');
+  const isAdminTestExt = isGlobalAdminUser(user) && ['8888', '8880'].includes(cleanDigits);
+  if (!isAdminTestExt && !/^\d{7,15}$/.test(cleanDigits)) {
+    await telegramApiRequest('sendMessage', {
+      chat_id: chatId,
+      text: '⚠️ Número inválido. Envía entre 7 y 15 dígitos (ejemplo: <code>13055551234</code> o <code>3055551234</code>), o escribe /cancelar.',
+      parse_mode: 'HTML',
+    });
+    return;
+  }
+
+  const resolved = getUserTelegramPrefsResolved(user);
+  const entity = resolved.activeEntity;
+  const fallbackExt = Array.isArray(user.assignedExtensions) && user.assignedExtensions.length > 0
+    ? String(user.assignedExtensions[0]).trim()
+    : '1001';
+
+  const result = await executeCallOrigination(
+    user,
+    {
+      destination: cleanDigits,
+      mode: 'otp_auto',
+      callMode: 'otp_auto',
+      carrier: resolved.carrierSlug || 'auto',
+      callerId: resolved.callerIdNum,
+      callerIdNum: resolved.callerIdNum,
+      amdEnabled: resolved.amdEnabled,
+      agentExten: fallbackExt,
+      callerExtension: fallbackExt,
+      entityId: entity?.id || '',
+      service: entity?.name || 'Captura OTP',
+      audioIntro: entity?.introAudioPath || '',
+      audioPrompt: entity?.promptAudioPath || '',
+      audioWait: entity?.waitAudioPath || '',
+      audioSuccess: entity?.successAudioPath || '',
+      audioFailure: entity?.failureAudioPath || '',
+      tenantId: user?.tenantId,
+      userId: user?.id,
+    },
+    {
+      skipPlanScopeLock: true,
+      source: 'telegram',
+    }
+  );
+
+  if (!result.ok) {
+    await telegramApiRequest('sendMessage', {
+      chat_id: chatId,
+      text: `❌ <b>No se pudo lanzar la llamada</b>\n\n${escapeTelegramHtml(result.error || 'Error desconocido')}`,
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [[{ text: '📋 Volver al Menú', callback_data: 'tg:menu' }]],
+      },
+    });
+    return;
+  }
+
+  const cleanNumber = String(result.data?.number || cleanDigits);
+  const clean10 = cleanNumber.length === 11 && cleanNumber.startsWith('1') ? cleanNumber.substring(1) : cleanNumber;
+  const entityName = String(result.data?.entityName || entity?.name || 'Captura OTP');
+
+  const cardText = [
+    '<b>📞 Llamando al cliente...</b>',
+    '',
+    `📱 <b>Destino:</b> <code>${escapeTelegramHtml(cleanNumber)}</code>`,
+    `🏦 <b>Guión:</b> ${escapeTelegramHtml(entityName)}`,
+    `🌐 <b>Carrier:</b> ${escapeTelegramHtml(resolved.carrierLabel)}`,
+    `🛡️ <b>AMD:</b> ${resolved.amdEnabled ? 'ON' : 'OFF'}`,
+    '🤖 <b>Flujo:</b> OTP Automático (Sin Press-1 / Sin Agente)',
+    '',
+    '<i>Recibirás aquí el progreso en vivo y el código OTP en cuanto el cliente lo digite.</i>',
+  ].join('\n');
+
+  const sent = await telegramApiRequest('sendMessage', {
+    chat_id: chatId,
+    text: cardText,
+    parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '📴 Colgar Llamada', callback_data: `tg:hang:${clean10}`.slice(0, 64) }],
+      ],
+    },
+  });
+
+  if (sent?.ok && sent?.result?.message_id) {
+    const mapKey = `${user.id}:${clean10}`;
+    telegramTrackedCallsMap.set(mapKey, {
+      chatId,
+      messageId: Number(sent.result.message_id),
+      number: cleanNumber,
+      clean10,
+      entityName,
+      userId: String(user.id),
+      lastStatus: 'dialing',
+      createdAt: Date.now(),
+    });
+    if (telegramTrackedCallsMap.size > 500) {
+      const oldestKey = telegramTrackedCallsMap.keys().next().value;
+      if (oldestKey) telegramTrackedCallsMap.delete(oldestKey);
+    }
+  }
+}
+
 function findLinkedUsersForTelegramChatId(chatId: string): any[] {
   const cleanChat = String(chatId || '').trim();
   if (!isValidTelegramChatId(cleanChat)) return [];
@@ -11881,66 +12577,297 @@ async function handleTelegramUpdate(update: any): Promise<void> {
   if (update.message && update.message.chat) {
     const chatId = String(update.message.chat.id || '').trim();
     const textRaw = String(update.message.text || '').trim();
-    const cmd = textRaw.split(/\s+/)[0]?.toLowerCase().split('@')[0] || '';
+    const parts = textRaw.split(/\s+/);
+    const cmd = parts[0]?.toLowerCase().split('@')[0] || '';
+    const argStr = parts.slice(1).join(' ').trim();
     if (!isValidTelegramChatId(chatId)) return;
 
-    if (cmd === '/start' || cmd === '/id') {
+    if (cmd === '/id') {
       const linked = findLinkedUsersForTelegramChatId(chatId);
       const linkedNames = linked.map((u: any) => escapeTelegramHtml(u.username || u.name)).join(', ');
-      const lines = [
-        '🤖 <b>Bot OTP Conectado</b>',
-        '',
-        `🆔 <b>Tu Chat ID de Telegram es:</b> <code>${escapeTelegramHtml(chatId)}</code>`,
-        '',
-        linked.length > 0
-          ? `✅ <b>Cuenta vinculada:</b> ${linkedNames}\nRecibirás aquí tus códigos OTP en vivo con botones de Aprobar/Rechazar.\n\nComandos:\n• /pendientes — Ver códigos pendientes\n• /estado — Estado de tu cuenta`
-          : '📋 <b>Cómo vincular tu cuenta:</b>\nCopia tu Chat ID arriba, ve a <b>Producción → Configurar Telegram OTP</b> (o pide al Admin que lo agregue a tu usuario), pégalo y guarda.',
-      ];
-      await telegramApiRequest('sendMessage', {
-        chat_id: chatId,
-        text: lines.join('\n'),
-        parse_mode: 'HTML',
-      });
-      return;
-    }
-
-    if (cmd === '/estado') {
-      const linked = findLinkedUsersForTelegramChatId(chatId);
-      if (linked.length === 0) {
-        await telegramApiRequest('sendMessage', {
-          chat_id: chatId,
-          text: `⚠️ Este Chat ID (<code>${escapeTelegramHtml(chatId)}</code>) aún no está vinculado a ningún usuario del panel.`,
-          parse_mode: 'HTML',
-        });
-        return;
-      }
-      const u = linked[0];
-      const activeMem = isUserEligibleForTelegramOps(u);
       await telegramApiRequest('sendMessage', {
         chat_id: chatId,
         text: [
-          '📡 <b>Estado de Vinculación</b>',
-          `👤 <b>Usuario:</b> ${escapeTelegramHtml(u.name || u.username)} (<code>${escapeTelegramHtml(u.username)}</code>)`,
-          `🛡️ <b>Membresía:</b> ${activeMem ? '✅ Activa' : '⛔ Inactiva/Vencida'}`,
-          `🔔 <b>Alertas OTP:</b> ${u.telegramEnabled !== false ? 'Activadas' : 'Pausadas'}`,
-          `1️⃣ <b>Alertas Presionó 1:</b> ${u.telegramNotifyPress1 ? 'Activadas' : 'Desactivadas'}`,
+          '🤖 <b>Bot OTP Conectado</b>',
+          '',
+          `🆔 <b>Tu Chat ID de Telegram es:</b> <code>${escapeTelegramHtml(chatId)}</code>`,
+          '',
+          linked.length > 0
+            ? `✅ <b>Cuenta vinculada:</b> ${linkedNames}\nUsa /menu para abrir tu panel de llamadas OTP automático.`
+            : '📋 <b>Cómo vincular tu cuenta:</b>\nCopia tu Chat ID arriba, ve a <b>Producción → Configurar Telegram OTP</b> (o pide al Admin que lo agregue a tu usuario), pégalo y guarda.',
         ].join('\n'),
         parse_mode: 'HTML',
       });
       return;
     }
 
-    if (cmd === '/pendientes') {
-      const linked = findLinkedUsersForTelegramChatId(chatId).filter(isUserEligibleForTelegramOps);
+    if (cmd === '/start' || cmd === '/menu' || cmd === '/panel' || cmd === '/ayuda' || cmd === '/help') {
+      telegramChatSessionMap.delete(chatId);
+      const linked = findLinkedUsersForTelegramChatId(chatId);
       if (linked.length === 0) {
         await telegramApiRequest('sendMessage', {
           chat_id: chatId,
-          text: '🔒 No tienes una cuenta activa vinculada a este Chat ID o tu membresía requiere activación.',
+          text: [
+            '🤖 <b>Bot OTP Conectado</b>',
+            '',
+            `🆔 <b>Tu Chat ID de Telegram es:</b> <code>${escapeTelegramHtml(chatId)}</code>`,
+            '',
+            '📋 <b>Cómo vincular tu cuenta:</b>',
+            'Copia tu Chat ID arriba, ve a <b>Producción → Configurar Telegram OTP</b> (o pide al Admin que lo agregue a tu usuario), pégalo y guarda.',
+            '',
+            'Una vez vinculado, envía /menu para lanzar llamadas OTP automáticas y gestionar tus códigos.',
+          ].join('\n'),
+          parse_mode: 'HTML',
         });
         return;
       }
+      const eligible = linked.find(isUserEligibleForTelegramOps);
+      if (!eligible) {
+        await telegramApiRequest('sendMessage', {
+          chat_id: chatId,
+          text: '⛔ Tu cuenta está vinculada, pero tu membresía o usuario está inactivo/vencido. Contacta al Administrador.',
+        });
+        return;
+      }
+      const menuPayload = buildTelegramMainMenuPayload(eligible);
+      await telegramApiRequest('sendMessage', { chat_id: chatId, ...menuPayload });
+      return;
+    }
+
+    const eligibleUsers = findLinkedUsersForTelegramChatId(chatId).filter(isUserEligibleForTelegramOps);
+    if (eligibleUsers.length === 0) {
+      await telegramApiRequest('sendMessage', {
+        chat_id: chatId,
+        text: `🔒 Chat ID (<code>${escapeTelegramHtml(chatId)}</code>) no vinculado o membresía inactiva. Envía /id para instrucciones.`,
+        parse_mode: 'HTML',
+      });
+      return;
+    }
+    const activeUser = eligibleUsers[0];
+
+    if (cmd === '/cancelar' || cmd === '/cancel') {
+      telegramChatSessionMap.delete(chatId);
+      await telegramApiRequest('sendMessage', {
+        chat_id: chatId,
+        text: '✖️ Operación cancelada. Envía /menu para volver al panel.',
+      });
+      return;
+    }
+
+    if (cmd === '/estado') {
+      const resolved = getUserTelegramPrefsResolved(activeUser);
+      await telegramApiRequest('sendMessage', {
+        chat_id: chatId,
+        text: [
+          '📡 <b>Estado de tu Cuenta</b>',
+          `👤 <b>Usuario:</b> ${escapeTelegramHtml(activeUser.name || activeUser.username)} (<code>${escapeTelegramHtml(activeUser.username)}</code>)`,
+          `🛡️ <b>Membresía:</b> ${resolved.membershipActive ? '✅ Activa' : '⛔ Inactiva/Vencida'}`,
+          `💳 <b>Saldo / Plan:</b> ${escapeTelegramHtml(resolved.balanceLabel)}`,
+          `🏦 <b>Guión activo:</b> ${escapeTelegramHtml(resolved.activeEntity?.name || 'Por defecto')}`,
+          `🌐 <b>Carrier:</b> ${escapeTelegramHtml(resolved.carrierLabel)}`,
+          `🪪 <b>Caller ID:</b> <code>${escapeTelegramHtml(resolved.callerIdNum || 'Automático')}</code>`,
+          `🛡️ <b>AMD:</b> ${resolved.amdEnabled ? '✅ Activado' : '⚪ Desactivado'}`,
+        ].join('\n'),
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: [[{ text: '📋 Abrir Panel (/menu)', callback_data: 'tg:menu' }]] },
+      });
+      return;
+    }
+
+    if (cmd === '/guion') {
+      const resolved = getUserTelegramPrefsResolved(activeUser);
+      if (resolved.scopedEntities.length === 0) {
+        await telegramApiRequest('sendMessage', {
+          chat_id: chatId,
+          text: '⚠️ No tienes guiones asignados en este momento.',
+        });
+        return;
+      }
+      const rows = resolved.scopedEntities.slice(0, 24).map((e: any) => {
+        const isCurrent = resolved.activeEntity && String(resolved.activeEntity.id) === String(e.id);
+        return [{
+          text: `${isCurrent ? '✅ ' : '🏦 '}${String(e.name).slice(0, 42)}`,
+          callback_data: `tg:se:${String(e.id).slice(0, 56)}`,
+        }];
+      });
+      rows.push([{ text: '⬅️ Volver al Menú', callback_data: 'tg:menu' }]);
+      await telegramApiRequest('sendMessage', {
+        chat_id: chatId,
+        text: '🏦 <b>Selecciona el Guión / Entidad para tus llamadas OTP Auto:</b>',
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: rows },
+      });
+      return;
+    }
+
+    if (cmd === '/carrier') {
+      const resolved = getUserTelegramPrefsResolved(activeUser);
+      if (resolved.carrierInfo.isLocked) {
+        await telegramApiRequest('sendMessage', {
+          chat_id: chatId,
+          text: `🔒 <b>Carrier Fijo Asignado:</b> <code>${escapeTelegramHtml(resolved.carrierLabel)}</code>\n\nTu cuenta o Call Center tiene un carrier fijo asignado por el Administrador.`,
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: [[{ text: '⬅️ Volver al Menú', callback_data: 'tg:menu' }]] },
+        });
+        return;
+      }
+      const rows: any[] = [
+        [{
+          text: `${resolved.carrierSlug === 'auto' ? '✅ ' : '🌐 '}Automático (Pool Activo)`,
+          callback_data: 'tg:sc:auto',
+        }],
+        ...resolved.carrierInfo.activePool.slice(0, 20).map((c: any) => {
+          const slug = String(c.name || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+          return [{
+            text: `${resolved.carrierSlug === slug ? '✅ ' : '📡 '}${String(c.name).slice(0, 42)}`,
+            callback_data: `tg:sc:${slug.slice(0, 56)}`,
+          }];
+        }),
+        [{ text: '⬅️ Volver al Menú', callback_data: 'tg:menu' }],
+      ];
+      await telegramApiRequest('sendMessage', {
+        chat_id: chatId,
+        text: '🌐 <b>Selecciona el Carrier SIP saliente:</b>',
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: rows },
+      });
+      return;
+    }
+
+    if (cmd === '/callerid') {
+      if (!argStr) {
+        telegramChatSessionMap.set(chatId, { mode: 'awaiting_callerid', userId: String(activeUser.id), updatedAt: Date.now() });
+        const resolved = getUserTelegramPrefsResolved(activeUser);
+        await telegramApiRequest('sendMessage', {
+          chat_id: chatId,
+          text: [
+            '🪪 <b>Configurar Caller ID Saliente</b>',
+            `Actual: <code>${escapeTelegramHtml(resolved.callerIdNum || 'Automático (Proveedor)')}</code>`,
+            '',
+            'Envía ahora el número Caller ID (mínimo 7 dígitos, ej: <code>18005551234</code>), o escribe <code>auto</code> para limpiar.',
+          ].join('\n'),
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '🔄 Usar Automático (Limpiar)', callback_data: 'tg:clrcid' }],
+              [{ text: '⬅️ Cancelar / Menú', callback_data: 'tg:menu' }],
+            ],
+          },
+        });
+        return;
+      }
+      if (/^(auto|off|clear|limpiar|default)$/i.test(argStr)) {
+        saveUserTelegramPrefs(activeUser.id, { callerIdNum: '' });
+        await telegramApiRequest('sendMessage', {
+          chat_id: chatId,
+          text: '✅ Caller ID restablecido a <b>Automático</b>.',
+          parse_mode: 'HTML',
+        });
+        return;
+      }
+      const cidDigits = argStr.replace(/[^0-9+]/g, '').trim();
+      if (cidDigits.replace(/[^0-9]/g, '').length < 7) {
+        await telegramApiRequest('sendMessage', {
+          chat_id: chatId,
+          text: '⚠️ Caller ID inválido. Debe tener al menos 7 dígitos (ej: <code>18005551234</code>) o usa <code>/callerid auto</code>.',
+          parse_mode: 'HTML',
+        });
+        return;
+      }
+      saveUserTelegramPrefs(activeUser.id, { callerIdNum: cidDigits.slice(0, 16) });
+      await telegramApiRequest('sendMessage', {
+        chat_id: chatId,
+        text: `✅ Caller ID actualizado a: <code>${escapeTelegramHtml(cidDigits.slice(0, 16))}</code>`,
+        parse_mode: 'HTML',
+      });
+      return;
+    }
+
+    if (cmd === '/amd') {
+      const resolved = getUserTelegramPrefsResolved(activeUser);
+      const nextAmd = !resolved.amdEnabled;
+      saveUserTelegramPrefs(activeUser.id, { amdEnabled: nextAmd });
+      await telegramApiRequest('sendMessage', {
+        chat_id: chatId,
+        text: `🛡️ <b>Detector de Buzón / Contestadora (AMD):</b> ${nextAmd ? '✅ ACTIVADO' : '⚪ DESACTIVADO'}`,
+        parse_mode: 'HTML',
+      });
+      return;
+    }
+
+    if (cmd === '/activas') {
+      const owned = getOwnedActiveCallsForTelegram(activeUser);
+      if (owned.length === 0) {
+        await telegramApiRequest('sendMessage', {
+          chat_id: chatId,
+          text: '📭 No tienes llamadas activas en curso en este momento.',
+          reply_markup: { inline_keyboard: [[{ text: '📞 Nueva Llamada', callback_data: 'tg:call' }, { text: '📋 Menú', callback_data: 'tg:menu' }]] },
+        });
+        return;
+      }
+      const lines = ['📱 <b>Tus Llamadas Activas</b>', ''];
+      const rows: any[] = [];
+      for (const c of owned.slice(0, 10)) {
+        const c10 = c.number.length === 11 && c.number.startsWith('1') ? c.number.substring(1) : c.number;
+        const info = getTelegramCallStatusLabel(c.status, c.cause);
+        lines.push(`• <code>${escapeTelegramHtml(c.number)}</code> — ${escapeTelegramHtml(info.headline)}`);
+        rows.push([{ text: `📴 Colgar ${c.number}`, callback_data: `tg:hang:${c10}`.slice(0, 64) }]);
+      }
+      if (owned.length > 1) {
+        rows.push([{ text: '🛑 Colgar Todas Mis Llamadas', callback_data: 'tg:hangall' }]);
+      }
+      rows.push([{ text: '⬅️ Menú Principal', callback_data: 'tg:menu' }]);
+      await telegramApiRequest('sendMessage', {
+        chat_id: chatId,
+        text: lines.join('\n'),
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: rows },
+      });
+      return;
+    }
+
+    if (cmd === '/colgar' || cmd === '/hangup') {
+      if (!argStr || /^(todas|all|todo)$/i.test(argStr)) {
+        const owned = getOwnedActiveCallsForTelegram(activeUser);
+        if (!argStr && owned.length === 1) {
+          const onlyNum = owned[0].number;
+          const r = await executeCallHangup(activeUser, { number: onlyNum }, { scopeOnlyOwn: true });
+          await telegramApiRequest('sendMessage', {
+            chat_id: chatId,
+            text: r.ok ? `📴 Llamada a <code>${escapeTelegramHtml(onlyNum)}</code> colgada.` : `❌ ${escapeTelegramHtml(r.error || 'Error')}`,
+            parse_mode: 'HTML',
+          });
+          return;
+        }
+        if (!argStr && owned.length > 1) {
+          await telegramApiRequest('sendMessage', {
+            chat_id: chatId,
+            text: 'Tienes varias llamadas activas. Usa <code>/colgar NUMERO</code>, <code>/colgar todas</code> o /activas.',
+            parse_mode: 'HTML',
+          });
+          return;
+        }
+        const rAll = await executeCallHangup(activeUser, { all: true }, { scopeOnlyOwn: true });
+        await telegramApiRequest('sendMessage', {
+          chat_id: chatId,
+          text: rAll.ok ? `📴 ${escapeTelegramHtml(rAll.message || 'Llamadas colgadas.')}` : `❌ ${escapeTelegramHtml(rAll.error || 'Error')}`,
+          parse_mode: 'HTML',
+        });
+        return;
+      }
+      const targetDigits = argStr.replace(/[^0-9]/g, '');
+      const r = await executeCallHangup(activeUser, { number: targetDigits }, { scopeOnlyOwn: true });
+      await telegramApiRequest('sendMessage', {
+        chat_id: chatId,
+        text: r.ok ? `📴 ${escapeTelegramHtml(r.message || `Llamada a ${targetDigits} colgada.`)}` : `❌ ${escapeTelegramHtml(r.error || 'Error al colgar')}`,
+        parse_mode: 'HTML',
+      });
+      return;
+    }
+
+    if (cmd === '/pendientes') {
       const pendingOwned = capturedOtpHistory
-        .filter((r) => (r.status === 'pending' || !r.status) && linked.some((u) => canUserAccessOtpRecord(u, r, true)))
+        .filter((r) => (r.status === 'pending' || !r.status) && canUserAccessOtpRecord(activeUser, r, !isGlobalAdminUser(activeUser)))
         .slice(0, 5);
 
       if (pendingOwned.length === 0) {
@@ -11965,6 +12892,72 @@ async function handleTelegramUpdate(update: any): Promise<void> {
         }
       }
       return;
+    }
+
+    if (cmd === '/llamar' || cmd === '/call') {
+      if (argStr) {
+        telegramChatSessionMap.delete(chatId);
+        await launchTelegramOtpAutoCall(activeUser, chatId, argStr);
+        return;
+      }
+      telegramChatSessionMap.set(chatId, {
+        mode: 'awaiting_number',
+        userId: String(activeUser.id),
+        updatedAt: Date.now(),
+      });
+      const resolved = getUserTelegramPrefsResolved(activeUser);
+      await telegramApiRequest('sendMessage', {
+        chat_id: chatId,
+        text: [
+          '📞 <b>Nueva Llamada — OTP Automático (Sin Agente)</b>',
+          `🏦 <b>Guión:</b> ${escapeTelegramHtml(resolved.activeEntity?.name || 'Por defecto')}`,
+          `🌐 <b>Carrier:</b> ${escapeTelegramHtml(resolved.carrierLabel)}`,
+          '',
+          'Envía ahora el número de teléfono del cliente (ej: <code>13055551234</code>) o escribe /cancelar.',
+        ].join('\n'),
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: [[{ text: '✖️ Cancelar', callback_data: 'tg:cancel' }]] },
+      });
+      return;
+    }
+
+    // Check conversational prompt state (e.g., user tapped "Nueva Llamada" or "Caller ID" and sent digits)
+    const pendingSession = telegramChatSessionMap.get(chatId);
+    if (pendingSession && Date.now() - pendingSession.updatedAt < 5 * 60 * 1000 && !textRaw.startsWith('/')) {
+      telegramChatSessionMap.delete(chatId);
+      if (pendingSession.mode === 'awaiting_number') {
+        await launchTelegramOtpAutoCall(activeUser, chatId, textRaw);
+        return;
+      }
+      if (pendingSession.mode === 'awaiting_callerid') {
+        if (/^(auto|off|clear|limpiar|default)$/i.test(textRaw)) {
+          saveUserTelegramPrefs(activeUser.id, { callerIdNum: '' });
+          await telegramApiRequest('sendMessage', {
+            chat_id: chatId,
+            text: '✅ Caller ID restablecido a <b>Automático</b>.',
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: [[{ text: '📋 Menú Principal', callback_data: 'tg:menu' }]] },
+          });
+          return;
+        }
+        const cidDigits = textRaw.replace(/[^0-9+]/g, '').trim();
+        if (cidDigits.replace(/[^0-9]/g, '').length < 7) {
+          await telegramApiRequest('sendMessage', {
+            chat_id: chatId,
+            text: '⚠️ Caller ID inválido (mínimo 7 dígitos). Intenta con <code>/callerid 18005551234</code>.',
+            parse_mode: 'HTML',
+          });
+          return;
+        }
+        saveUserTelegramPrefs(activeUser.id, { callerIdNum: cidDigits.slice(0, 16) });
+        await telegramApiRequest('sendMessage', {
+          chat_id: chatId,
+          text: `✅ Caller ID guardado: <code>${escapeTelegramHtml(cidDigits.slice(0, 16))}</code>`,
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: [[{ text: '📋 Menú Principal', callback_data: 'tg:menu' }]] },
+        });
+        return;
+      }
     }
   }
 
@@ -11993,6 +12986,361 @@ async function handleTelegramUpdate(update: any): Promise<void> {
         text: '🔒 Cuenta no vinculada o membresía inactiva.',
         show_alert: true,
       });
+      return;
+    }
+    const activeUser = linkedUsers[0];
+
+    if (dataStr === 'tg:menu') {
+      telegramChatSessionMap.delete(fromChatId);
+      const menuPayload = buildTelegramMainMenuPayload(activeUser);
+      await telegramApiRequest('answerCallbackQuery', { callback_query_id: cqId });
+      if (msgId > 0) {
+        await telegramApiRequest('editMessageText', {
+          chat_id: fromChatId,
+          message_id: msgId,
+          ...menuPayload,
+        });
+      } else {
+        await telegramApiRequest('sendMessage', { chat_id: fromChatId, ...menuPayload });
+      }
+      return;
+    }
+
+    if (dataStr === 'tg:cancel') {
+      telegramChatSessionMap.delete(fromChatId);
+      await telegramApiRequest('answerCallbackQuery', { callback_query_id: cqId, text: 'Cancelado' });
+      const menuPayload = buildTelegramMainMenuPayload(activeUser);
+      if (msgId > 0) {
+        await telegramApiRequest('editMessageText', { chat_id: fromChatId, message_id: msgId, ...menuPayload });
+      }
+      return;
+    }
+
+    if (dataStr === 'tg:call') {
+      telegramChatSessionMap.set(fromChatId, {
+        mode: 'awaiting_number',
+        userId: String(activeUser.id),
+        updatedAt: Date.now(),
+      });
+      const resolved = getUserTelegramPrefsResolved(activeUser);
+      await telegramApiRequest('answerCallbackQuery', { callback_query_id: cqId });
+      await telegramApiRequest('sendMessage', {
+        chat_id: fromChatId,
+        text: [
+          '📞 <b>Nueva Llamada — OTP Automático (Sin Agente)</b>',
+          `🏦 <b>Guión:</b> ${escapeTelegramHtml(resolved.activeEntity?.name || 'Por defecto')}`,
+          `🌐 <b>Carrier:</b> ${escapeTelegramHtml(resolved.carrierLabel)}`,
+          '',
+          '👇 <b>Envía ahora el número de teléfono del cliente</b> (ej: <code>13055551234</code>) o pulsa Cancelar.',
+        ].join('\n'),
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: [[{ text: '✖️ Cancelar', callback_data: 'tg:cancel' }]] },
+      });
+      return;
+    }
+
+    if (dataStr === 'tg:ents') {
+      const resolved = getUserTelegramPrefsResolved(activeUser);
+      await telegramApiRequest('answerCallbackQuery', { callback_query_id: cqId });
+      if (resolved.scopedEntities.length === 0) {
+        await telegramApiRequest('sendMessage', {
+          chat_id: fromChatId,
+          text: '⚠️ No tienes guiones disponibles o asignados.',
+        });
+        return;
+      }
+      const rows = resolved.scopedEntities.slice(0, 24).map((e: any) => {
+        const isCurrent = resolved.activeEntity && String(resolved.activeEntity.id) === String(e.id);
+        return [{
+          text: `${isCurrent ? '✅ ' : '🏦 '}${String(e.name).slice(0, 42)}`,
+          callback_data: `tg:se:${String(e.id).slice(0, 56)}`,
+        }];
+      });
+      rows.push([{ text: '⬅️ Volver al Menú', callback_data: 'tg:menu' }]);
+      if (msgId > 0) {
+        await telegramApiRequest('editMessageText', {
+          chat_id: fromChatId,
+          message_id: msgId,
+          text: '🏦 <b>Elige el Guión / Entidad para llamar:</b>',
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: rows },
+        });
+      }
+      return;
+    }
+
+    if (dataStr.startsWith('tg:se:')) {
+      const targetSlice = dataStr.slice('tg:se:'.length);
+      const scoped = getScopedEntitiesForUser(activeUser);
+      const chosen = scoped.find((e: any) => String(e.id) === targetSlice || String(e.id).startsWith(targetSlice));
+      if (!chosen) {
+        await telegramApiRequest('answerCallbackQuery', {
+          callback_query_id: cqId,
+          text: '⚠️ Guión no encontrado o no asignado a tu cuenta.',
+          show_alert: true,
+        });
+        return;
+      }
+      const updatedUser = saveUserTelegramPrefs(activeUser.id, { selectedEntityId: String(chosen.id) }) || activeUser;
+      await telegramApiRequest('answerCallbackQuery', {
+        callback_query_id: cqId,
+        text: `✅ Guión: ${String(chosen.name).slice(0, 35)}`,
+      });
+      if (msgId > 0) {
+        const menuPayload = buildTelegramMainMenuPayload(updatedUser);
+        await telegramApiRequest('editMessageText', { chat_id: fromChatId, message_id: msgId, ...menuPayload });
+      }
+      return;
+    }
+
+    if (dataStr === 'tg:cars') {
+      const resolved = getUserTelegramPrefsResolved(activeUser);
+      if (resolved.carrierInfo.isLocked) {
+        await telegramApiRequest('answerCallbackQuery', {
+          callback_query_id: cqId,
+          text: `🔒 Carrier fijo asignado: ${resolved.carrierLabel}`,
+          show_alert: true,
+        });
+        return;
+      }
+      await telegramApiRequest('answerCallbackQuery', { callback_query_id: cqId });
+      const rows: any[] = [
+        [{
+          text: `${resolved.carrierSlug === 'auto' ? '✅ ' : '🌐 '}Automático (Pool Activo)`,
+          callback_data: 'tg:sc:auto',
+        }],
+        ...resolved.carrierInfo.activePool.slice(0, 20).map((c: any) => {
+          const slug = String(c.name || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+          return [{
+            text: `${resolved.carrierSlug === slug ? '✅ ' : '📡 '}${String(c.name).slice(0, 42)}`,
+            callback_data: `tg:sc:${slug.slice(0, 56)}`,
+          }];
+        }),
+        [{ text: '⬅️ Volver al Menú', callback_data: 'tg:menu' }],
+      ];
+      if (msgId > 0) {
+        await telegramApiRequest('editMessageText', {
+          chat_id: fromChatId,
+          message_id: msgId,
+          text: '🌐 <b>Elige el Carrier SIP saliente:</b>',
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: rows },
+        });
+      }
+      return;
+    }
+
+    if (dataStr.startsWith('tg:sc:')) {
+      const slugSlice = dataStr.slice('tg:sc:'.length);
+      const carrierInfo = getScopedCarriersInfoForUser(activeUser);
+      if (carrierInfo.isLocked) {
+        await telegramApiRequest('answerCallbackQuery', {
+          callback_query_id: cqId,
+          text: '🔒 Tu carrier está bloqueado por el Administrador.',
+          show_alert: true,
+        });
+        return;
+      }
+      let nextCarrier = 'auto';
+      let label = 'Automático';
+      if (slugSlice !== 'auto') {
+        const matched = carrierInfo.activePool.find((c: any) => {
+          const slug = String(c.name || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+          return slug === slugSlice || slug.startsWith(slugSlice);
+        });
+        if (!matched) {
+          await telegramApiRequest('answerCallbackQuery', {
+            callback_query_id: cqId,
+            text: '⚠️ Carrier no disponible o deshabilitado.',
+            show_alert: true,
+          });
+          return;
+        }
+        nextCarrier = String(matched.name).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+        label = String(matched.name);
+      }
+      const updatedUser = saveUserTelegramPrefs(activeUser.id, { carrier: nextCarrier }) || activeUser;
+      await telegramApiRequest('answerCallbackQuery', {
+        callback_query_id: cqId,
+        text: `✅ Carrier: ${label.slice(0, 35)}`,
+      });
+      if (msgId > 0) {
+        const menuPayload = buildTelegramMainMenuPayload(updatedUser);
+        await telegramApiRequest('editMessageText', { chat_id: fromChatId, message_id: msgId, ...menuPayload });
+      }
+      return;
+    }
+
+    if (dataStr === 'tg:cid') {
+      const resolved = getUserTelegramPrefsResolved(activeUser);
+      await telegramApiRequest('answerCallbackQuery', { callback_query_id: cqId });
+      if (msgId > 0) {
+        await telegramApiRequest('editMessageText', {
+          chat_id: fromChatId,
+          message_id: msgId,
+          text: [
+            '🪪 <b>Configuración de Caller ID</b>',
+            '',
+            `Actual: <code>${escapeTelegramHtml(resolved.callerIdNum || 'Automático (Proveedor)')}</code>`,
+            '',
+            'Puedes escribir un nuevo número tras pulsar <b>Ingresar Número</b> o restablecerlo a Automático.',
+          ].join('\n'),
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '✏️ Ingresar Nuevo Caller ID', callback_data: 'tg:setcid' }],
+              [{ text: '🔄 Restablecer a Automático', callback_data: 'tg:clrcid' }],
+              [{ text: '⬅️ Volver al Menú', callback_data: 'tg:menu' }],
+            ],
+          },
+        });
+      }
+      return;
+    }
+
+    if (dataStr === 'tg:setcid') {
+      telegramChatSessionMap.set(fromChatId, {
+        mode: 'awaiting_callerid',
+        userId: String(activeUser.id),
+        updatedAt: Date.now(),
+      });
+      await telegramApiRequest('answerCallbackQuery', { callback_query_id: cqId });
+      await telegramApiRequest('sendMessage', {
+        chat_id: fromChatId,
+        text: '✏️ Envía ahora el número de <b>Caller ID</b> (mínimo 7 dígitos, ej: <code>18005551234</code>), o escribe <code>auto</code> para limpiar.',
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: [[{ text: '✖️ Cancelar', callback_data: 'tg:cancel' }]] },
+      });
+      return;
+    }
+
+    if (dataStr === 'tg:clrcid') {
+      telegramChatSessionMap.delete(fromChatId);
+      const updatedUser = saveUserTelegramPrefs(activeUser.id, { callerIdNum: '' }) || activeUser;
+      await telegramApiRequest('answerCallbackQuery', {
+        callback_query_id: cqId,
+        text: '✅ Caller ID restablecido a Automático',
+      });
+      if (msgId > 0) {
+        const menuPayload = buildTelegramMainMenuPayload(updatedUser);
+        await telegramApiRequest('editMessageText', { chat_id: fromChatId, message_id: msgId, ...menuPayload });
+      }
+      return;
+    }
+
+    if (dataStr === 'tg:amd') {
+      const resolved = getUserTelegramPrefsResolved(activeUser);
+      const nextAmd = !resolved.amdEnabled;
+      const updatedUser = saveUserTelegramPrefs(activeUser.id, { amdEnabled: nextAmd }) || activeUser;
+      await telegramApiRequest('answerCallbackQuery', {
+        callback_query_id: cqId,
+        text: `🛡️ AMD ${nextAmd ? 'Activado' : 'Desactivado'}`,
+      });
+      if (msgId > 0) {
+        const menuPayload = buildTelegramMainMenuPayload(updatedUser);
+        await telegramApiRequest('editMessageText', { chat_id: fromChatId, message_id: msgId, ...menuPayload });
+      }
+      return;
+    }
+
+    if (dataStr === 'tg:acts') {
+      const owned = getOwnedActiveCallsForTelegram(activeUser);
+      await telegramApiRequest('answerCallbackQuery', { callback_query_id: cqId });
+      const lines = owned.length > 0
+        ? ['📱 <b>Tus Llamadas Activas</b>', '']
+        : ['📭 <b>Sin llamadas activas en este momento.</b>'];
+      const rows: any[] = [];
+      for (const c of owned.slice(0, 10)) {
+        const c10 = c.number.length === 11 && c.number.startsWith('1') ? c.number.substring(1) : c.number;
+        const info = getTelegramCallStatusLabel(c.status, c.cause);
+        lines.push(`• <code>${escapeTelegramHtml(c.number)}</code> — ${escapeTelegramHtml(info.headline)}`);
+        rows.push([{ text: `📴 Colgar ${c.number}`, callback_data: `tg:hang:${c10}`.slice(0, 64) }]);
+      }
+      if (owned.length > 1) {
+        rows.push([{ text: '🛑 Colgar Todas Mis Llamadas', callback_data: 'tg:hangall' }]);
+      }
+      rows.push([{ text: '🔄 Refrescar', callback_data: 'tg:acts' }, { text: '⬅️ Menú', callback_data: 'tg:menu' }]);
+      if (msgId > 0) {
+        await telegramApiRequest('editMessageText', {
+          chat_id: fromChatId,
+          message_id: msgId,
+          text: lines.join('\n'),
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: rows },
+        });
+      }
+      return;
+    }
+
+    if (dataStr.startsWith('tg:hang:')) {
+      const targetNum = dataStr.slice('tg:hang:'.length).replace(/[^0-9]/g, '');
+      const resHang = await executeCallHangup(activeUser, { number: targetNum }, { scopeOnlyOwn: true });
+      await telegramApiRequest('answerCallbackQuery', {
+        callback_query_id: cqId,
+        text: resHang.ok ? `📴 Llamada ${targetNum} colgada` : `❌ ${resHang.error || 'Error'}`,
+        show_alert: !resHang.ok,
+      });
+      if (resHang.ok && msgId > 0) {
+        await telegramApiRequest('editMessageText', {
+          chat_id: fromChatId,
+          message_id: msgId,
+          text: `📴 <b>Llamada Finalizada por Operador</b>\n\n📱 <b>Número:</b> <code>${escapeTelegramHtml(targetNum)}</code>`,
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [[
+              { text: '📞 Llamar Otro', callback_data: 'tg:call' },
+              { text: '📋 Menú Principal', callback_data: 'tg:menu' },
+            ]],
+          },
+        });
+      }
+      return;
+    }
+
+    if (dataStr === 'tg:hangall') {
+      const resAll = await executeCallHangup(activeUser, { all: true }, { scopeOnlyOwn: true });
+      await telegramApiRequest('answerCallbackQuery', {
+        callback_query_id: cqId,
+        text: resAll.ok ? '📴 Todas tus llamadas fueron colgadas' : `❌ ${resAll.error || 'Error'}`,
+        show_alert: !resAll.ok,
+      });
+      if (msgId > 0) {
+        const menuPayload = buildTelegramMainMenuPayload(activeUser);
+        await telegramApiRequest('editMessageText', { chat_id: fromChatId, message_id: msgId, ...menuPayload });
+      }
+      return;
+    }
+
+    if (dataStr === 'tg:pend') {
+      const pendingOwned = capturedOtpHistory
+        .filter((r) => (r.status === 'pending' || !r.status) && canUserAccessOtpRecord(activeUser, r, !isGlobalAdminUser(activeUser)))
+        .slice(0, 5);
+      if (pendingOwned.length === 0) {
+        await telegramApiRequest('answerCallbackQuery', {
+          callback_query_id: cqId,
+          text: '✅ No tienes códigos OTP pendientes.',
+          show_alert: false,
+        });
+        return;
+      }
+      await telegramApiRequest('answerCallbackQuery', {
+        callback_query_id: cqId,
+        text: `Enviando ${pendingOwned.length} código(s) pendiente(s)...`,
+      });
+      for (const rec of pendingOwned) {
+        const card = buildTelegramOtpCardPayload(rec);
+        const resp = await telegramApiRequest('sendMessage', { chat_id: fromChatId, ...card });
+        if (resp?.ok && resp?.result?.message_id) {
+          telegramOtpMessageMap.set(rec.id, {
+            chatId: fromChatId,
+            messageId: Number(resp.result.message_id),
+            number: rec.number,
+            otp: rec.otp,
+            service: rec.service || 'Captura OTP',
+            agent: rec.agent,
+          });
+        }
+      }
       return;
     }
 
@@ -12123,6 +13471,22 @@ function startTelegramPolling() {
         telegramBotUsername = String(me.result.username);
         telegramPollingActive = true;
         console.log(`[TELEGRAM BOT] Conectado como @${telegramBotUsername} (polling activo)`);
+        telegramApiRequest('setMyCommands', {
+          commands: [
+            { command: 'menu', description: 'Abrir panel de llamadas OTP Auto' },
+            { command: 'llamar', description: 'Lanzar llamada OTP automática (sin agente)' },
+            { command: 'guion', description: 'Elegir banco o guión IVR' },
+            { command: 'carrier', description: 'Elegir Carrier SIP saliente' },
+            { command: 'callerid', description: 'Configurar o limpiar Caller ID' },
+            { command: 'amd', description: 'Activar o desactivar detector de buzón (AMD)' },
+            { command: 'activas', description: 'Ver llamadas activas y colgar' },
+            { command: 'colgar', description: 'Colgar llamada activa (/colgar num|todas)' },
+            { command: 'pendientes', description: 'Ver códigos OTP pendientes' },
+            { command: 'estado', description: 'Ver saldo, membresía y configuración' },
+            { command: 'cancelar', description: 'Cancelar operación actual' },
+            { command: 'id', description: 'Ver tu Chat ID de Telegram' },
+          ],
+        }, 5000).catch(() => {});
       } else {
         console.warn('[TELEGRAM BOT] No se pudo verificar getMe:', me?.description || 'error');
       }
@@ -12955,6 +14319,7 @@ app.all('/api/asterisk/call/status/update', requireInternalOrGlobalAdmin, (req, 
     if (effectiveStatus === 'pressed_1') {
       notifyUserPress1OnTelegram(callState).catch(() => {});
     }
+    notifyTelegramCallProgress(callState).catch(() => {});
     console.log(
       `[CALL STATUS NOTIFIER] Destino ${number} -> Estado: ${effectiveStatus} (Causa: ${effectiveCause || 'N/A'}, Dígito: ${digit || callState.digit || 'ninguno'}, Canal: ${channel})`
     );
@@ -13100,7 +14465,9 @@ app.all('/api/asterisk/call/retry', requireInternalOrGlobalAdmin, async (req, re
         console.log(`[RETRY EXECUTE] Lanzando llamada final #${currentAttempts} (máximo ${MAX_ALLOWED_DIALS}) para ${clean10}...`);
         const channel = `Local/${formattedDest}@from-internal/n`;
         const targetContext =
-          payload.mode === 'otp'
+          payload.mode === 'otp_auto'
+            ? 'ivr-otp-auto'
+            : payload.mode === 'otp'
             ? 'ivr-otp'
             : payload.mode === 'hybrid'
             ? 'ivr-hybrid'
@@ -13234,7 +14601,7 @@ async function collectAmdDiagnostic() {
     return m ? m[1].trim() : null;
   };
 
-  const dialplanContextsWithAmd = ['ivr-press1', 'ivr-otp', 'ivr-press1-cancel', 'ivr-otp-verify', 'ivr-audio-then-agent', 'ivr-direct-playback'].map((ctx) => {
+  const dialplanContextsWithAmd = ['ivr-press1', 'ivr-otp', 'ivr-press1-cancel', 'ivr-otp-verify', 'ivr-otp-auto', 'ivr-audio-then-agent', 'ivr-direct-playback'].map((ctx) => {
     const ctxIdx = extensionsContent.indexOf(`[${ctx}]`);
     if (ctxIdx < 0) return { context: ctx, present: false, hasAmd: false, hasRetry: false };
     const nextCtxMatch = extensionsContent.slice(ctxIdx + ctx.length + 2).search(/^\[[a-zA-Z0-9_-]+\]/m);
@@ -13954,11 +15321,17 @@ app.post('/api/asterisk/audio/sync-hold-music', requireAdminRole, async (req, re
   }
 });
 
-// Endpoint to hangup an active call (individual or scoped/all mass campaign calls)
-app.post('/api/asterisk/call/hangup', async (req, res) => {
-  const authUser = (req as any).authUser;
-  const { channel, number, destination, all } = req.body || {};
-  const authIsGlobalAdmin = isGlobalAdminUser(authUser);
+async function executeCallHangup(
+  authUser: any,
+  rawBody: any,
+  opts: {
+    scopeOnlyOwn?: boolean;
+    fromRemoteForward?: boolean;
+    remoteForwardHeaders?: Record<string, string>;
+  } = {}
+): Promise<{ ok: boolean; statusCode: number; error?: string; message?: string; channelsHungup?: string[] }> {
+  const { channel, number, destination, all } = rawBody || {};
+  const authIsGlobalAdmin = isGlobalAdminUser(authUser) && !opts.scopeOnlyOwn;
   const isAllRequest = all === true || all === 'true';
   const ASTERISK_CHAN_RE = /^(?:Local|PJSIP|SIP|DAHDI|Async)\/[A-Za-z0-9_.\-@\/;]+$/;
 
@@ -13970,10 +15343,11 @@ app.post('/api/asterisk/call/hangup', async (req, res) => {
     const sanitizedReqChannel = rawChanStr && ASTERISK_CHAN_RE.test(rawChanStr) ? rawChanStr : '';
 
     if (!isAllRequest && !rawNum && !sanitizedReqChannel) {
-      return res.status(400).json({
-        success: false,
+      return {
+        ok: false,
+        statusCode: 400,
         error: 'Debes indicar el número o canal de la llamada que deseas colgar.',
-      });
+      };
     }
 
     const existingByNumber =
@@ -13984,11 +15358,12 @@ app.post('/api/asterisk/call/hangup', async (req, res) => {
 
     // Ownership checks for individual hangup requests
     if (!isAllRequest && !authIsGlobalAdmin) {
-      if (existingByNumber && !canUserAccessCall(authUser, existingByNumber)) {
-        return res.status(403).json({
-          success: false,
+      if (existingByNumber && !canUserAccessCall(authUser, existingByNumber, Boolean(opts.scopeOnlyOwn))) {
+        return {
+          ok: false,
+          statusCode: 403,
           error: 'No autorizado para colgar llamadas de otro Call Center o extensión.',
-        });
+        };
       }
       if (sanitizedReqChannel) {
         const chanBase = sanitizedReqChannel.replace(/\/n$/, '').replace(/;[12]$/, '');
@@ -14001,11 +15376,12 @@ app.post('/api/asterisk/call/hangup', async (req, res) => {
             (chanBase && (ch.startsWith(chanBase) || bch.startsWith(chanBase)))
           );
         });
-        if (matchingOwnedCalls.some((c) => !canUserAccessCall(authUser, c))) {
-          return res.status(403).json({
-            success: false,
+        if (matchingOwnedCalls.some((c) => !canUserAccessCall(authUser, c, Boolean(opts.scopeOnlyOwn)))) {
+          return {
+            ok: false,
+            statusCode: 403,
             error: 'No autorizado para colgar llamadas de otro Call Center o extensión.',
-          });
+          };
         }
         const pjsipExtMatch = sanitizedReqChannel.match(/^PJSIP\/([A-Za-z0-9_.\-]+?)(?:-[0-9a-f]+)?$/i);
         if (
@@ -14015,10 +15391,11 @@ app.post('/api/asterisk/call/hangup', async (req, res) => {
           authUser.assignedExtensions.length > 0 &&
           !authUser.assignedExtensions.map(String).includes(pjsipExtMatch[1])
         ) {
-          return res.status(403).json({
-            success: false,
+          return {
+            ok: false,
+            statusCode: 403,
             error: 'No autorizado para colgar canales de otra extensión.',
-          });
+          };
         }
       }
     }
@@ -14047,13 +15424,13 @@ app.post('/api/asterisk/call/hangup', async (req, res) => {
     if (isAllRequest && !authIsGlobalAdmin) {
       // Scoped "hangup all": ONLY calls and extensions owned by this client/agent/tenant
       for (const call of callStatusStore.values()) {
-        if (call.status !== 'ended' && canUserAccessCall(authUser, call)) {
+        if (call.status !== 'ended' && canUserAccessCall(authUser, call, Boolean(opts.scopeOnlyOwn))) {
           addNumberVariants(call.number);
           addChannelHint(call.channel);
           addChannelHint(call.bridgedChannel);
         }
       }
-      if (rawNum && (!existingByNumber || canUserAccessCall(authUser, existingByNumber))) {
+      if (rawNum && (!existingByNumber || canUserAccessCall(authUser, existingByNumber, Boolean(opts.scopeOnlyOwn)))) {
         addNumberVariants(rawNum);
       }
       if (sanitizedReqChannel) {
@@ -14145,13 +15522,14 @@ app.post('/api/asterisk/call/hangup', async (req, res) => {
       REMOTE_ASTERISK_HTTP &&
       !REMOTE_ASTERISK_HTTP.includes('localhost') &&
       !REMOTE_ASTERISK_HTTP.includes('127.0.0.1') &&
-      !req.headers['x-governor-fwd']
+      !opts.fromRemoteForward &&
+      opts.remoteForwardHeaders
     ) {
       try {
         const fwdResp = await fetch(`${REMOTE_ASTERISK_HTTP}/api/asterisk/call/hangup`, {
           method: 'POST',
-          headers: buildRemoteAuthHeaders(req, { 'Content-Type': 'application/json' }),
-          body: JSON.stringify(isAllRequest ? { ...req.body, all: true } : req.body),
+          headers: opts.remoteForwardHeaders,
+          body: JSON.stringify(isAllRequest ? { ...(rawBody || {}), all: true } : rawBody),
         });
         if (!fwdResp.ok) {
           console.warn(`[HANGUP FORWARD WARNING] Remote Asterisk respondió HTTP ${fwdResp.status}`);
@@ -14401,14 +15779,31 @@ app.post('/api/asterisk/call/hangup', async (req, res) => {
       }
     }
 
-    res.json({
-      success: true,
+    return {
+      ok: true,
+      statusCode: 200,
       message: 'Llamada colgada exitosamente.',
       channelsHungup: hungupList,
-    });
+    };
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    return { ok: false, statusCode: 500, error: err?.message || 'Error colgando llamada' };
   }
+}
+
+// Endpoint to hangup an active call (individual or scoped/all mass campaign calls)
+app.post('/api/asterisk/call/hangup', async (req, res) => {
+  const result = await executeCallHangup((req as any).authUser, req.body, {
+    fromRemoteForward: Boolean(req.headers['x-governor-fwd']),
+    remoteForwardHeaders: buildRemoteAuthHeaders(req, { 'Content-Type': 'application/json' }),
+  });
+  if (!result.ok) {
+    return res.status(result.statusCode).json({ success: false, error: result.error });
+  }
+  return res.json({
+    success: true,
+    message: result.message,
+    channelsHungup: result.channelsHungup || [],
+  });
 });
 
 // Endpoint to purge zombie or orphan Local channels stuck in infinite loops
@@ -14426,7 +15821,7 @@ app.post('/api/asterisk/call/purge-zombies', requireAdminRole, async (req, res) 
         const ch = parts[0] || '';
         const ctx = parts[1] || '';
         const ext = parts[2] || '';
-        if (ch.includes('8888') || ext === '8888' || ch.startsWith('Local/') || ctx === 'ivr-press1' || ctx === 'ivr-otp' || ctx === 'ivr-press1-cancel' || ctx === 'ivr-otp-verify') {
+        if (ch.includes('8888') || ext === '8888' || ch.startsWith('Local/') || ctx === 'ivr-press1' || ctx === 'ivr-otp' || ctx === 'ivr-press1-cancel' || ctx === 'ivr-otp-verify' || ctx === 'ivr-otp-auto') {
           await executeAsteriskCommand(`channel request hangup ${ch}`).catch(() => {});
           await executeAsteriskCommand(`hangup request ${ch}`).catch(() => {});
           if (hasLocalAsterisk) {

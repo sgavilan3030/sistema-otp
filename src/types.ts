@@ -424,7 +424,7 @@ export interface HoldMusicPreset {
   category?: string;
 }
 
-export type CallFlowMode = 'otp' | 'press1' | 'hybrid' | 'cancel_code' | 'otp_press1';
+export type CallFlowMode = 'otp' | 'press1' | 'hybrid' | 'cancel_code' | 'otp_press1' | 'otp_auto';
 
 export interface CampaignEntity {
   id: string;

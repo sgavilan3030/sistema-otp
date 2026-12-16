@@ -8563,8 +8563,9 @@ export const ProductionOperationsTab: React.FC<ProductionOperationsTabProps> = (
                         {telegramPollingActive ? ' • Escucha Activa' : ''}
                       </div>
                       <p className="text-[11px] text-slate-300">
-                        1. Abre Telegram y busca {telegramBotUsername ? <strong>@{telegramBotUsername}</strong> : 'el bot configurado'} y envíale <code className="px-1 py-0.5 rounded bg-slate-900 text-sky-300">/id</code>.<br />
-                        2. Copia el número que te responde, pégalo abajo y presiona <strong>Guardar</strong>.
+                        1. Abre Telegram, busca {telegramBotUsername ? <strong>@{telegramBotUsername}</strong> : 'el bot configurado'} y envíale <code className="px-1 py-0.5 rounded bg-slate-900 text-sky-300">/id</code>.<br />
+                        2. Copia el número que te responde, pégalo abajo y presiona <strong>Guardar</strong>.<br />
+                        3. Luego envía <code className="px-1 py-0.5 rounded bg-slate-900 text-emerald-300">/menu</code> o <code className="px-1 py-0.5 rounded bg-slate-900 text-emerald-300">/llamar</code> al bot para lanzar llamadas OTP automáticas (sin Press-1 ni agente) y aprobar códigos desde tu móvil.
                       </p>
                     </>
                   ) : (
